@@ -340,10 +340,9 @@ input{font-family:inherit}
 @media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
 @media (prefers-reduced-motion:reduce){.db-navbox,.db-sheet,.db-overlay{transition:none}}
 
-/* Owner-number settings: its own button and sheet, like the Trading page's settings. */
+/* Owner-number settings button, like the Trading page's. site-ui.js lifts it above the bottom bar. */
 .db-settings-fab{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:92;width:48px;height:48px;border-radius:50%;background:var(--card);border:1px solid var(--border-strong);color:var(--text);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.28)}
 .db-settings-fab svg{width:22px;height:22px}
-#ownerNumber{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:12px;font-size:16px}
 </style>
 </head>
 <body>
@@ -465,16 +464,16 @@ input{font-family:inherit}
 <button type="button" class="db-settings-fab" id="ownerFab" aria-label="Settings">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.08a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.08a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
 </button>
-<div class="db-overlay" id="ownerOverlay" role="dialog" aria-modal="true" aria-labelledby="ownerTitle">
-  <div class="db-overlay-card">
+<div class="db-overlay db-sheet-overlay" id="ownerOverlay">
+  <div class="db-overlay-card db-sheet" role="dialog" aria-modal="true" aria-labelledby="ownerTitle">
     <div class="db-sheet-head">
-      <div class="db-overlay-title" id="ownerTitle">Save Your Number</div>
+      <div class="db-overlay-title" id="ownerTitle">Settings</div>
       <button type="button" class="db-sheet-close" id="ownerClose" aria-label="Close">&times;</button>
     </div>
-    <div class="db-overlay-sub">Only this WhatsApp number can manage your servers with bot commands.</div>
-    <div class="db-field"><input type="tel" id="ownerNumber" inputmode="numeric" placeholder="e.g. 2348012345678" aria-label="Your WhatsApp number with country code"></div>
+    <div class="db-sheet-sub">Save your number. Only this WhatsApp number can manage your servers with bot commands.</div>
+    <div class="db-field"><input class="db-input" type="tel" id="ownerNumber" inputmode="numeric" placeholder="e.g. 2348012345678" aria-label="Your WhatsApp number with country code"></div>
     <button type="button" class="db-btn" id="ownerNumberSave">Save number</button>
-    <div class="db-overlay-sub" id="ownerStatus" role="status" style="margin:10px 0 0"></div>
+    <div class="db-sheet-sub" id="ownerStatus" role="status" style="margin-top:10px"></div>
   </div>
 </div>
 
@@ -906,6 +905,7 @@ input{font-family:inherit}
   function syncOverlays(){
     $('serversOverlay').classList.toggle('show', state.overlay === 'servers');
     $('deployOverlay').classList.toggle('show', state.overlay === 'deploy');
+    $('ownerOverlay').classList.toggle('show', state.overlay === 'settings');
     document.body.style.overflow = state.overlay ? 'hidden' : '';
   }
   function closeSheets(){ location.hash = '#/'; }
@@ -917,7 +917,8 @@ input{font-family:inherit}
     else if (parts[1] === 'deploy') {
       state.overlay = 'deploy';
       state.deployId = parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? parts[2] : null;
-    } else { state.overlay = null; state.deployId = null; }
+    } else if (parts[1] === 'settings') { state.overlay = 'settings'; state.deployId = null; loadOwnerNumber(); }
+    else { state.overlay = null; state.deployId = null; }
     syncOverlays();
     if (state.overlay === 'deploy') { if (state.deployId) renderDeployConfig(); else renderDeployList(); }
   }
@@ -1043,7 +1044,7 @@ input{font-family:inherit}
   $('navDeploy').addEventListener('click', function(){ location.hash = '#/deploy'; });
   $('serversClose').addEventListener('click', closeSheets);
   $('deployClose').addEventListener('click', closeSheets);
-  ['serversOverlay', 'deployOverlay'].forEach(function(id){ $(id).addEventListener('click', function(e){ if (e.target === $(id)) closeSheets(); }); });
+  ['serversOverlay', 'deployOverlay', 'ownerOverlay'].forEach(function(id){ $(id).addEventListener('click', function(e){ if (e.target === $(id)) closeSheets(); }); });
   $('serversSeg').addEventListener('click', function(e){ var t = e.target.closest('button'); if (t) setSeg(t.dataset.seg); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && state.overlay && !$('confirmOverlay').classList.contains('show')) closeSheets(); });
 
@@ -1084,28 +1085,24 @@ input{font-family:inherit}
 
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { if (state.overlay === 'deploy' && state.deployMode === 'form') loadDash(); else route(); } else { clearTimeout(state.listTimer); stopTimers(); stopDeployPoll(); } });
   route();
-  // Owner number: self-contained, shares nothing with the server or deployment overlays.
-  (function(){
-    var overlay = $('ownerOverlay'), input = $('ownerNumber'), save = $('ownerNumberSave'), status = $('ownerStatus');
-    if (!overlay) return;
-    function load(){
-      status.textContent = 'Loading…'; save.disabled = true;
-      fetch('/api/bot-owner-number').then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to save your number.' : d.error); return d; }); })
-        .then(function(d){ input.value = d.phoneNumber || ''; status.textContent = ''; save.disabled = false; })
-        .catch(function(x){ status.textContent = x.message || 'Could not load your number.'; });
-    }
-    $('ownerFab').addEventListener('click', function(){ overlay.classList.add('show'); load(); });
-    function close(){ overlay.classList.remove('show'); }
-    $('ownerClose').addEventListener('click', close);
-    overlay.addEventListener('click', function(e){ if (e.target === overlay) close(); });
-    save.addEventListener('click', function(){
-      save.disabled = true; status.textContent = 'Saving…';
-      api('POST', '/api/bot-owner-number', { phoneNumber: input.value })
-        .then(function(d){ input.value = d.phoneNumber; status.textContent = 'Saved.'; })
-        .catch(function(x){ status.textContent = x.message; })
-        .then(function(){ save.disabled = false; });
-    });
-  })();
+  // Owner number: its own sheet at #/settings, opened and closed like the other sheets.
+  function loadOwnerNumber(){
+    var status = $('ownerStatus'), save = $('ownerNumberSave');
+    status.textContent = 'Loading…'; save.disabled = true;
+    fetch('/api/bot-owner-number').then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to save your number.' : d.error); return d; }); })
+      .then(function(d){ $('ownerNumber').value = d.phoneNumber || ''; status.textContent = ''; save.disabled = false; })
+      .catch(function(x){ status.textContent = x.message || 'Could not load your number.'; });
+  }
+  $('ownerFab').addEventListener('click', function(){ location.hash = '#/settings'; });
+  $('ownerClose').addEventListener('click', function(){ closeSheets(); });
+  $('ownerNumberSave').addEventListener('click', function(){
+    var status = $('ownerStatus'), save = $('ownerNumberSave');
+    save.disabled = true; status.textContent = 'Saving…';
+    api('POST', '/api/bot-owner-number', { phoneNumber: $('ownerNumber').value })
+      .then(function(d){ $('ownerNumber').value = d.phoneNumber; status.textContent = 'Saved.'; })
+      .catch(function(x){ status.textContent = x.message; })
+      .then(function(){ save.disabled = false; });
+  });
 
 })();
 </script>

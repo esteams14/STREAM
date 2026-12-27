@@ -1,3 +1,4 @@
+import { runAdminDailyGrant } from "./services/auth.js";
 import express from "express";
 import crypto from "crypto";
 import compression from "compression";
@@ -5542,6 +5543,10 @@ async function runUserSweepIfDue() {
 
 runUserSweepIfDue();
 setInterval(runUserSweepIfDue, 60 * 60 * 1000);
+// Checked often so the coins arrive soon after midnight UTC; the transaction makes extra runs harmless.
+const adminGrant = () => runAdminDailyGrant().catch((err) => console.error("[admin-grant] failed:", err && err.message));
+setTimeout(adminGrant, 20 * 1000);
+setInterval(adminGrant, 10 * 60 * 1000);
 setTimeout(() => runBusinessReminders().catch((err) => console.error("[business] reminders failed", err && err.message)), 90 * 1000);
 setInterval(() => runBusinessReminders().catch((err) => console.error("[business] reminders failed", err && err.message)), 6 * 60 * 60 * 1000);
 startGiveawaySweep();

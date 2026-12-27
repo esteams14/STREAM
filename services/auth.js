@@ -13,6 +13,7 @@ import { VERIFICATION_ROLLOVER_PRICE_NGN } from "./paystack.js";
 import { channelCoinCost, dailyCoinClaimAmount, FREE_CHANNEL_REACTION_COST, FREE_DAILY_COIN_CLAIM_AMOUNT, nextVerificationExpiry } from "./coin-pricing.js";
 import { isFirstPremiumPayment, planPremiumReferralAwards } from "./premium-referral-rewards.js";
 import { sendVerificationCode, sendBanNotificationEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail } from "./mailer.js";
+import { grantAdminDailyCoins } from "./admin-daily-grant.js";
 import { appendCoinLedger, coinLedgerMismatch, verifyCoinLedgerChain } from "./coin-ledger.js";
 import { messagingPatch, publicSettings } from "./chat-policy.js";
 import { isBusinessActive, BUSINESS_DISCOUNT_RATE, BUSINESS_IDENTITY_KEYS } from "./business-rules.js";
@@ -5199,6 +5200,16 @@ async function finalizeClaimPayment(reference, paystackData) {
   return { alreadyProcessed: false, uid: claim.record.uid };
 }
 
+async function runAdminDailyGrant() {
+  return grantAdminDailyCoins({
+    db, fieldValue: admin.firestore.FieldValue, appendCoinLedger, isAdminEmail,
+    onCredited: async (uid, amount) => {
+      invalidateUserProfileCache(uid);
+      await addNotification(uid, "daily_claim", `${amount} free daily coins were added to your wallet`, { amount });
+    },
+  });
+}
+
 async function claimDailyCoins(uid, faceDescriptor, paymentReference) {
   const reference = String(paymentReference || "").trim();
   if (DAILY_CLAIM_FEE_NGN > 0) {
@@ -7068,6 +7079,7 @@ export {
   findUserByReferralCode,
   getReferralsForUser,
   claimDailyCoins,
+  runAdminDailyGrant,
   userHasFaceId,
   verifyLoginFace,
   issueDeviceEmailLogin,

@@ -11,3 +11,8 @@ Also check that the bot service DATABASE_URL points to a database that does not 
 1. Deploy bot service and website. 2. Website > Deploy Bot > settings button (bottom right): save your owner WhatsApp number.
 3. Redeploy every server. Until then its .pair / .server commands are refused (old account-wide tokens no longer work).
 New Firestore collection: botOwners/{uid}; keep client access to it closed. Shared management is not offered.
+
+## Admin daily coins and settings button
+@admin (username "admin" on an admin email) gets 25 coins once per UTC day, automatically, in addition to the manual daily claim.
+Checked every 10 minutes while the website is running; a day the server was down the whole time is not back-paid.
+Ledger type: admin_daily_grant. Settings button sits above the bottom bar and opens at /deploy-bot#/settings.

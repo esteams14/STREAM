@@ -292,7 +292,9 @@ export function registerBotHostingRoutes(app, deps) {
         method: "POST", headers: adminHdr(req), body: JSON.stringify({ repositoryUrl }), timeoutMs: 55000,
       });
       // Second, durable copy in the website's database, so a replaced bot-service database can restore itself.
-      await db.collection("systemConfig").doc("botSource").set({ repositoryUrl: saved?.repository?.url || repositoryUrl, updatedBy: req.uid, updatedAt: Date.now() });
+      // The bot service has already saved it, so a failed copy must not report the whole save as failed.
+      try { await db.collection("systemConfig").doc("botSource").set({ repositoryUrl: saved?.repository?.url || repositoryUrl, updatedBy: req.uid, updatedAt: Date.now() }); }
+      catch (err) { console.warn("[bot-source] could not store the durable copy:", err?.message); }
       res.set("Cache-Control", "no-store").json(saved);
     } catch (err) { send(res, err, "Could not validate or save that GitHub repository."); }
   });
