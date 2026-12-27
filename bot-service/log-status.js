@@ -98,6 +98,8 @@ export function deriveBotState(rawLines, prev = {}, { since = 0 } = {}) {
         st = { ...st, status: "starting", pairingCode: null, pairingCodeAt: null, lastError: null, autoRestartDisabled: false };
       } else if (/^Process exited with status (\d+)/i.test(message) || /State changed from \w+ to crashed/i.test(message)) {
         const code = (message.match(/status (\d+)/i) || [])[1];
+        // 0 and 143 (SIGTERM) are how a dyno stops when it is replaced by a redeploy or restart, not a failure.
+        if (code === "0" || code === "143") continue;
         if (!["needs_repair", "disconnected", "stopped"].includes(st.status)) {
           const had = st.status === "crashed" ? st.lastError : null;
           st.status = "crashed";

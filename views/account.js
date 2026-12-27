@@ -6096,7 +6096,19 @@ function showRewards(){
   syncPanelHeight();
   window.scrollTo(0, 0);
 }
-if (window.location.hash === '#faceScanCard') {
+if (window.location.hash === '#buy-coins') {
+  showRewards();
+  // Scroll only once the coin packages have rendered, so the section has its final position.
+  Promise.resolve(loadRewardsSummary()).finally(() => setTimeout(() => {
+    const card = document.getElementById('rwBuyCoinsGrid')?.closest('.acc-card');
+    if (!card) return;
+    syncPanelHeight();
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.style.transition = 'box-shadow .3s';
+    card.style.boxShadow = '0 0 0 3px #ffd60a, 0 0 28px rgba(255,214,10,.55)';
+    setTimeout(() => { card.style.boxShadow = ''; }, 3500);
+  }, 400));
+} else if (window.location.hash === '#faceScanCard') {
   showAccount();
   const faceCard = document.getElementById('faceScanCard');
   if (faceCard) {

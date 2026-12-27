@@ -1424,9 +1424,11 @@ app.get("/verify", scrapeGate, async (req, res) => {
 app.get("/account", scrapeGate, async (req, res) => {
   const sessionId = req.cookies?.session;
   const uid = await verifySession(sessionId, req);
-  if (!uid) return res.send(cachedAccountGuestHtml);
+  // BUY COINS links: a signed-out visitor signs in first, then comes straight back to the section.
+  const signIn = () => req.query.buy === "coins" ? res.redirect(`/login?next=${encodeURIComponent("/account?buy=coins#buy-coins")}`) : res.send(cachedAccountGuestHtml);
+  if (!uid) return signIn();
   const profile = await getUserProfile(uid);
-  if (!profile || profile.banned || isSessionRevoked(sessionId, profile)) return res.send(cachedAccountGuestHtml);
+  if (!profile || profile.banned || isSessionRevoked(sessionId, profile)) return signIn();
   res.send(cachedAccountHtml);
 });
 

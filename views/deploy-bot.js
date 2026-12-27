@@ -501,7 +501,7 @@ input{font-family:inherit}
   function api(method, url, body){
     var opt = { method: method, headers: {} };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-    return fetch(url, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) throw new Error(d.error || 'Request failed'); return d; }); });
+    return fetch(url, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var failure = new Error(d.error || 'Request failed'); failure.code = d.code; throw failure; } return d; }); });
   }
   function toast(message){
     var t = el('div', 'db-toast', message); document.body.appendChild(t);
@@ -617,7 +617,7 @@ input{font-family:inherit}
     Promise.race([request, timeout]).then(function(d){
       var nm = d.server && d.server.name ? d.server.name : 'Server';
       toast(nm + ' added. Open Deployment to put your bot on it.'); setSeg('mine'); return loadDash();
-    }).catch(function(x){ err.textContent = x.message || 'The server could not be added. Any coins charged were refunded.'; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
+    }).catch(function(x){ err.textContent = x.message || 'The server could not be added. Any coins charged were refunded.'; err.classList.add('show'); if (x.code === 'coins/insufficient') { alert(x.message); window.location.href = '/account?buy=coins#buy-coins'; } }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
   });
 
   loadCatalog();

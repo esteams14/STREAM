@@ -50,7 +50,7 @@ export async function purchaseServerClaim(db, uid, planId, entitlements, { isAdm
     const user = userSnap.data() || {};
     if (coinLedgerMismatch(user)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
     const balance = Math.max(0, Number(user.coinBalance) || 0);
-    if (balance < coinCost) throw Object.assign(new Error(`You need ${coinCost} coins for this plan. You have ${balance}.`), { status: 402 });
+    if (balance < coinCost) throw Object.assign(new Error(`You need ${coinCost} coins for this plan. You have ${balance}.`), { status: 402, code: "coins/insufficient" });
     const now = Date.now();
     const userRef = db.collection("users").doc(uid);
     const ledger = coinCost ? appendCoinLedger(tx, userRef, user, -coinCost, "server_claim", { claimId, planId, durationDays: plan.durationDays }) : {};
@@ -59,6 +59,39 @@ export async function purchaseServerClaim(db, uid, planId, entitlements, { isAdm
     tx.create(claimRef, claim);
   });
   return claim;
+}
+
+/** Turns a paid claim into a real server slot. Website and WhatsApp both use this: a failure refunds the coins. */
+export async function provisionServerClaim(db, botServiceFetch, uid, claim) {
+  const plan = SERVER_PLANS[claim.planId];
+  const coinCost = claim.coinCost;
+  const claimRef = db.collection("serverClaims").doc(claim.claimId);
+  let slot;
+  try {
+    slot = await botServiceFetch("/internal/bots/slots", { method: "POST", body: JSON.stringify({ uid, plan: plan.tier, durationDays: plan.durationDays, isAdmin: false }) });
+  } catch (err) {
+    // 4xx answers from the hosting service are written for users (plan limit reached, ...). Anything else stays generic.
+    const userFacing = [400, 403, 409, 429].includes(err.status) ? String(err.message || "").slice(0, 200) : "";
+    const message = userFacing || "The server could not be added.";
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(claimRef);
+      if (!snap.exists || snap.data().status !== "reserved") return;
+      const userRef = db.collection("users").doc(uid);
+      const userSnap = await tx.get(userRef);
+      const user = userSnap.data() || {};
+      if (coinCost) {
+        const ledger = appendCoinLedger(tx, userRef, user, coinCost, "server_claim_refund", { claimId: claim.claimId, planId: claim.planId, durationDays: plan.durationDays });
+        tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(coinCost), ...ledger });
+      }
+      tx.update(claimRef, { status: "failed", error: `${message} Coins were refunded.`, updatedAt: Date.now() });
+    });
+    const status = userFacing ? err.status : err.status === 503 ? 503 : 502;
+    throw Object.assign(new Error(`${message} Any coins charged were refunded.`), { status });
+  }
+  // The server exists from here on: a failed status write must neither refund it nor report failure.
+  await claimRef.update({ status: "ready", deploymentId: slot.id, serverNo: slot.serverNo, updatedAt: Date.now() })
+    .catch((err) => console.error("[server-claims] could not mark claim ready:", claim.claimId, err?.message));
+  return { claim: { ...claim, status: "ready", deploymentId: slot.id, serverNo: slot.serverNo }, server: { id: slot.id, name: slot.name } };
 }
 
 export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch, isVerificationActive, isBusinessActive, isAdminEmail = () => false }) {
@@ -99,34 +132,16 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
       claim = await purchaseServerClaim(db, req.uid, planId, entitlementsFor(req), { isAdmin });
     } catch (err) {
       // Express 4 does not catch async errors: without this a failed check (not enough coins, ...) left the request hanging.
-      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
+      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       console.error("[server-claims] purchase failed:", err && err.message);
       return res.status(500).json({ error: "Could not complete the purchase. No coins were charged." });
     }
 
-    const claimRef = db.collection("serverClaims").doc(claim.claimId);
     try {
-      const slot = await botServiceFetch("/internal/bots/slots", { method: "POST", body: JSON.stringify({ uid: req.uid, plan: plan.tier, durationDays: plan.durationDays, isAdmin: false }) });
-      await claimRef.update({ status: "ready", deploymentId: slot.id, serverNo: slot.serverNo, updatedAt: Date.now() });
-      return res.status(201).json({ claim: { ...claim, status: "ready", deploymentId: slot.id, serverNo: slot.serverNo }, server: { id: slot.id, name: slot.name } });
+      const done = await provisionServerClaim(db, botServiceFetch, req.uid, claim);
+      return res.status(201).json(done);
     } catch (err) {
-      // 4xx answers from the hosting service are written for users (plan limit reached, ...). Anything else stays generic.
-      const userFacing = [400, 403, 409, 429].includes(err.status) ? String(err.message || "").slice(0, 200) : "";
-      const deploymentError = userFacing || "The server could not be added.";
-      await db.runTransaction(async (tx) => {
-        const snap = await tx.get(claimRef);
-        if (!snap.exists || snap.data().status !== "reserved") return;
-        const userRef = db.collection("users").doc(req.uid);
-        const userSnap = await tx.get(userRef);
-        const user = userSnap.data() || {};
-        if (coinCost) {
-          const ledger = appendCoinLedger(tx, userRef, user, coinCost, "server_claim_refund", { claimId: claim.claimId, planId, durationDays: plan.durationDays });
-          tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(coinCost), ...ledger });
-        }
-        tx.update(claimRef, { status: "failed", error: `${deploymentError} Coins were refunded.`, updatedAt: Date.now() });
-      });
-      const status = userFacing ? err.status : err.status === 503 ? 503 : 502;
-      return res.status(status).json({ error: `${deploymentError} Any coins charged were refunded.`, coinsRefunded: true });
+      return res.status(err.status).json({ error: err.message, coinsRefunded: true });
     }
   });
 }

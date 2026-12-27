@@ -148,7 +148,10 @@ export function registerBotHostingRoutes(app, deps) {
   app.post("/api/internal/bot-backup", async (req, res) => {
     if (!keyOk(req.get("x-internal-key"))) return res.status(401).json({ error: "Unauthorized." });
     try {
-      await db.collection("systemBackups").doc("bot-service").set({ ...req.body, receivedAt: Date.now() });
+      const { servers, source } = req.body || {};
+      // A freshly emptied bot service must never replace a good backup with nothing.
+      if (!source && !servers?.length) return res.json({ ok: true, skipped: true });
+      await db.collection("systemBackups").doc("bot-service").set({ ...req.body, ...(source ? {} : { source: (await db.collection("systemBackups").doc("bot-service").get()).data()?.source || null }), receivedAt: Date.now() });
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: "Could not store the backup." });
@@ -163,6 +166,16 @@ export function registerBotHostingRoutes(app, deps) {
     } catch (err) {
       res.status(500).json({ error: "Could not load the stored backup." });
     }
+  });
+
+  app.get("/api/internal/bot-source-config", async (req, res) => {
+    if (!keyOk(req.get("x-internal-key"))) return res.status(401).json({ error: "Unauthorized." });
+    try {
+      const doc = await db.collection("systemConfig").doc("botSource").get();
+      let repositoryUrl = doc.exists ? doc.data().repositoryUrl : "";
+      if (!repositoryUrl) repositoryUrl = (await db.collection("systemBackups").doc("bot-service").get()).data()?.source?.originalName || "";
+      res.set("Cache-Control", "no-store").json({ repositoryUrl });
+    } catch { res.status(500).json({ error: "Could not load the saved repository." }); }
   });
 
   app.post("/api/internal/bot-notify", async (req, res) => {
@@ -263,9 +276,12 @@ export function registerBotHostingRoutes(app, deps) {
     const repositoryUrl = typeof req.body?.repositoryUrl === "string" ? req.body.repositoryUrl.trim() : "";
     if (!repositoryUrl || repositoryUrl.length > 500) return res.status(400).json({ error: "Enter a GitHub repository URL (up to 500 characters)." });
     try {
-      res.set("Cache-Control", "no-store").json(await botServiceFetch("/internal/admin/source/repository", {
+      const saved = await botServiceFetch("/internal/admin/source/repository", {
         method: "POST", headers: adminHdr(req), body: JSON.stringify({ repositoryUrl }), timeoutMs: 55000,
-      }));
+      });
+      // Second, durable copy in the website's database, so a replaced bot-service database can restore itself.
+      await db.collection("systemConfig").doc("botSource").set({ repositoryUrl: saved?.repository?.url || repositoryUrl, updatedBy: req.uid, updatedAt: Date.now() });
+      res.set("Cache-Control", "no-store").json(saved);
     } catch (err) { send(res, err, "Could not validate or save that GitHub repository."); }
   });
 }

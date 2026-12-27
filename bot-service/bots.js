@@ -427,6 +427,8 @@ export class BotOrchestrator {
     if (!this.heroku.usable) throw generic503();
     const active = await this.#latestSource();
     if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
+    // A second tap while a deployment is in progress keeps that one instead of starting another build.
+    if (["prepare", "create_app", "config", "upload", "building", "releasing", "scaling"].includes(bot.phase)) return { ok: true, alreadyDeploying: true };
     const now = this.now();
     this.#clearLogCache(id);
     await this.store.update(id, { status: "downloading", phase: "prepare", stoppedByUser: false, lastError: null, pairingCode: null, pairingCodeAt: null, repairCount: 0, autoRestartDisabled: false, attempts: 0, sourceVersionId: active.id, sourceVersionNo: active.versionNo, phaseStartedAt: now, nextCheckAt: now });

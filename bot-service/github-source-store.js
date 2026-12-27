@@ -129,7 +129,25 @@ export class GitHubSourceStore {
     return { ...repo, fullName: String(info.full_name || `${repo.owner}/${repo.repo}`), private: !!info.private, branch, commitSha: sha.toLowerCase() };
   }
 
+  /** After a lost or replaced database, put the administrator's saved repository back. Never overwrites an existing one. */
+  async restoreIfEmpty() {
+    if (await this.getActiveSourceVersion()) return false;
+    const { baseUrl } = this.config.site || {};
+    let url = "";
+    if (baseUrl && this.config.internalApiKey) {
+      try {
+        const res = await this.fetchImpl(`${baseUrl}/api/internal/bot-source-config`, { headers: { "x-internal-key": this.config.internalApiKey }, signal: AbortSignal.timeout(15000) });
+        if (res.ok) url = String((await res.json())?.repositoryUrl || "");
+      } catch (err) { this.log.warn?.(`[source] could not ask the website for the saved repository: ${err.message}`); }
+    }
+    url ||= String(process.env.BOT_SOURCE_REPO || "").trim();
+    if (!url || (await this.getActiveSourceVersion())) return false;
+    await this.saveRepository(url, "auto-restore");
+    return true;
+  }
+
   async configuration() {
+    await this.restoreIfEmpty().catch((err) => this.log.warn?.(`[source] restore failed: ${err.message}`));
     const settings = await this.store.getSetting("bot_source_repository");
     let saved = null;
     try { saved = settings ? JSON.parse(settings) : null; } catch { saved = null; }
@@ -168,7 +186,8 @@ export class GitHubSourceStore {
   }
 
   async #refresh() {
-    const active = await this.getActiveSourceVersion();
+    let active = await this.getActiveSourceVersion();
+    if (!active && (await this.restoreIfEmpty())) active = await this.getActiveSourceVersion();
     if (!active) return null;
     const latest = await this.validateRepository(active.originalName);
     if (latest.commitSha === active.sha256 && latest.branch === active.packageName) return active;

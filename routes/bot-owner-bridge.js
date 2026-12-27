@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { ownerTokenFor } from "../bot-service/config.js";
-import { purchaseServerClaim, publicServerCatalog } from "../services/server-claims.js";
+import { purchaseServerClaim, provisionServerClaim, publicServerCatalog } from "../services/server-claims.js";
 
 /**
  * A deployed WhatsApp bot is given OWNER_UID + OWNER_TOKEN when it is created (see bot-service/bots.js
@@ -33,20 +33,25 @@ export function registerBotOwnerBridgeRoutes(app, {
   async function ownerContext(uid) {
     const profile = await getUserProfile(uid).catch(() => null);
     const isAdmin = isAdminEmail(profile?.email);
-    return { profile, isAdmin, entitlements: { isPremium: !!isVerificationActive(profile), isBusiness: !!isBusinessActive(profile) } };
+    const isPlanKnown = !!profile;
+    const plan = isAdmin ? "admin" : isBusinessActive(profile) ? "business" : isVerificationActive(profile) ? "premium" : "free";
+    // An unreadable profile must not be sent as "free": the bot service would downgrade the account's servers.
+    const planQuery = isPlanKnown ? { plan } : {};
+    return { profile, isAdmin, planQuery, entitlements: { isPremium: !!isVerificationActive(profile), isBusiness: !!isBusinessActive(profile) } };
   }
 
   // Minimal, WhatsApp-friendly shape -- no internal Heroku app names or deployment ids go anywhere near a chat.
   const forChat = (bot) => ({
     id: bot.id, name: bot.name || bot.phoneNumber || bot.id, status: bot.status, mode: bot.mode,
     planLabel: bot.planLabel, phoneNumber: bot.phoneNumber || null,
-    pairingCode: bot.pairingCode || null, pairingCodeAt: bot.pairingCodeAt || null,
+    pairingCode: bot.pairingCode || null, pairingCodeAt: bot.pairingCodeAt || null, lastError: bot.lastError || null,
   });
+  const creating = new Map(); // uid -> time of the last create, so a double tap cannot buy two servers
 
   app.post("/api/internal/bot-owner/servers", write, auth, async (req, res) => {
     try {
-      const { isAdmin } = await ownerContext(req.ownerUid);
-      const data = await botServiceFetch(`/internal/bots?${new URLSearchParams({ uid: req.ownerUid, plan: isAdmin ? "admin" : "free" })}`);
+      const { planQuery } = await ownerContext(req.ownerUid);
+      const data = await botServiceFetch(`/internal/bots?${new URLSearchParams({ uid: req.ownerUid, ...planQuery })}`);
       res.json({ servers: (data.bots || data.servers || []).map(forChat) });
     } catch (err) { res.status(err.status || 500).json({ error: "Could not load your servers." }); }
   });
@@ -60,19 +65,23 @@ export function registerBotOwnerBridgeRoutes(app, {
 
   app.post("/api/internal/bot-owner/servers/create", write, auth, async (req, res) => {
     const planId = String(req.body?.planId || "").trim();
+    if (Date.now() - (creating.get(req.ownerUid) || 0) < 30_000) return res.status(409).json({ error: "A server was just requested. Check .server before trying again." });
+    creating.set(req.ownerUid, Date.now());
     try {
       const { isAdmin, entitlements } = await ownerContext(req.ownerUid);
       const claim = await purchaseServerClaim(db, req.ownerUid, planId, entitlements, { isAdmin });
-      res.json({ ok: true, claimId: claim.claimId, coinCost: claim.coinCost });
+      const done = await provisionServerClaim(db, botServiceFetch, req.ownerUid, claim);
+      res.json({ ok: true, claimId: claim.claimId, coinCost: claim.coinCost, server: done.server });
     } catch (err) {
-      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
+      creating.delete(req.ownerUid);
+      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       res.status(500).json({ error: "Could not create that server." });
     }
   });
 
   app.post("/api/internal/bot-owner/servers/:id/pair", write, auth, async (req, res) => {
     try {
-      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/status?${new URLSearchParams({ uid: req.ownerUid, plan: "free" })}`);
+      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/status?${new URLSearchParams({ uid: req.ownerUid })}`);
       res.json(forChat(data));
     } catch (err) { res.status(err.status || 500).json({ error: "Could not reach that server." }); }
   });
@@ -82,12 +91,21 @@ export function registerBotOwnerBridgeRoutes(app, {
   // handling, same everything -- this never re-implements redeploy, only triggers the proven path.
   app.post("/api/internal/bot-owner/servers/:id/update", write, auth, async (req, res) => {
     try {
-      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid, isAdmin: false }) });
+      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/redeploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
       res.json({ ok: true, ...data });
     } catch (err) {
       if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
       res.status(500).json({ error: "The update could not be completed. Nothing was changed." });
     }
+  });
+
+  // .pair <number> on an empty server: puts the bot on it, exactly like the website's Deployment step.
+  app.post("/api/internal/bot-owner/servers/:id/deploy", write, auth, async (req, res) => {
+    try {
+      const { isAdmin } = await ownerContext(req.ownerUid);
+      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid, phoneNumber: String(req.body?.phoneNumber || ""), isAdmin }) });
+      res.json({ ok: true, ...data });
+    } catch (err) { res.status(err.status || 500).json({ error: err.message || "Could not deploy on that server." }); }
   });
 
   const ACTIONS = new Set(["start", "stop", "restart", "delete"]);
@@ -96,7 +114,7 @@ export function registerBotOwnerBridgeRoutes(app, {
     if (!ACTIONS.has(action)) return res.status(404).json({ error: "Unknown action." });
     try {
       const path = action === "delete" ? `/internal/bots/${encodeURIComponent(req.params.id)}` : `/internal/bots/${encodeURIComponent(req.params.id)}/${action}`;
-      const data = await botServiceFetch(`${path}?${new URLSearchParams({ uid: req.ownerUid })}`, { method: action === "delete" ? "DELETE" : "POST" });
+      const data = await botServiceFetch(`${path}?${new URLSearchParams({ uid: req.ownerUid })}`, action === "delete" ? { method: "DELETE" } : { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
       res.json({ ok: true, ...data });
     } catch (err) { res.status(err.status || 500).json({ error: err.message || "That action could not be completed." }); }
   });

@@ -1,0 +1,8 @@
+# Website + bot service repair notes
+Destination: root of the STREAM repository. Copy these files over it, keeping folders.
+No new dependencies or SQL migrations. One new Firestore document (systemConfig/botSource) is created on save.
+
+Order: 1) bot service (bot-service/) 2) website 3) bot repository, then redeploy each server.
+Required (already used): the same INTERNAL_API_KEY on website and bot service; SITE_BASE_URL on the bot service.
+After deploying, open Admin and save the repository URL once so the durable copy exists.
+Also check that the bot service DATABASE_URL points to a database that does not expire or get recreated.

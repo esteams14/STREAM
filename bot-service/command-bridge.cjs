@@ -8,6 +8,9 @@ const BAILEYS = "@whiskeysockets/baileys";
 let currentSock = null;
 let attached = false;
 
+// Library patches must be on disk before Baileys is first loaded, and this file loads it before the bot does.
+try { require(path.join(__dirname, "lib", "chatThemePatch.js")).patchChatTheme(); } catch {}
+
 function captureSocket() {
   let baileys;
   let resolved;

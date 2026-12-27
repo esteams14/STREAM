@@ -310,11 +310,7 @@ try {
 // BOT_SOURCE_REPO set in the environment (which survives a database replacement), reseed it automatically
 // instead of leaving every deployment broken until someone re-opens the admin panel.
 try {
-  const active = await bots.sourceStore.getActiveSourceVersion();
-  if (!active && process.env.BOT_SOURCE_REPO) {
-    await bots.sourceStore.saveRepository(process.env.BOT_SOURCE_REPO, "auto-reseed-from-env");
-    console.log("[startup] reseeded the GitHub source repository from BOT_SOURCE_REPO.");
-  }
+  if (await bots.sourceStore.restoreIfEmpty()) console.log("[startup] restored the saved GitHub source repository.");
 } catch (err) {
   console.error("[startup] could not reseed the GitHub source repository:", err.message);
 }
