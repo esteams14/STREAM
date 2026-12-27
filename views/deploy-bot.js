@@ -197,7 +197,7 @@ input{font-family:inherit}
 .db-bot-actions button{flex:1;padding:8px;font-size:.78rem;border-radius:8px}
 
 .db-overlay{
-  position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;
+  position:fixed;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;padding:20px;
   background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 .db-overlay.show{opacity:1;pointer-events:auto}
@@ -1093,7 +1093,10 @@ input{font-family:inherit}
       .then(function(d){ $('ownerNumber').value = d.phoneNumber || ''; status.textContent = ''; save.disabled = false; })
       .catch(function(x){ status.textContent = x.message || 'Could not load your number.'; });
   }
-  $('ownerFab').addEventListener('click', function(){ location.hash = '#/settings'; });
+  $('ownerFab').addEventListener('click', function(){
+    if (location.hash !== '#/settings') history.pushState(null, '', '#/settings');
+    applyOverlay(['#', 'settings']);
+  });
   $('ownerClose').addEventListener('click', function(){ closeSheets(); });
   $('ownerNumberSave').addEventListener('click', function(){
     var status = $('ownerStatus'), save = $('ownerNumberSave');
