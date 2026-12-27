@@ -37,7 +37,7 @@ export function makeAttestation(internalKey, uid, id, now = Date.now()) {
 
 export function registerBotHostingRoutes(app, deps) {
   const {
-    requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile,
+    requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile, db,
     isAdminEmail, isBusinessActive, isVerificationActive, verifyCaptcha, createChallenge, altchaKey, internalKey,
     sendBotServerEmail = null, siteOrigin = () => "",
   } = deps;
@@ -45,7 +45,7 @@ export function registerBotHostingRoutes(app, deps) {
   const lim = (n, ms, key = (req) => req.uid) => new SimpleRateLimiter(n, ms, key).middleware();
   const L = {
     deploy: lim(5, 3600e3), deployNumber: lim(10, 3600e3), status: lim(120, 60e3), action: lim(30, 60e3), settings: lim(20, 60e3),
-    challenge: lim(20, 3600e3), rollover: lim(6, 3600e3), settings: lim(20, 60e3), adminRead: lim(60, 60e3),
+    challenge: lim(20, 3600e3), rollover: lim(6, 3600e3), settings: lim(20, 60e3), adminRead: lim(60, 60e3), adminWrite: lim(10, 60e3),
   };
   const planOf = (req) => planForProfile(req.userProfile, { isAdminEmail, isBusinessActive, isVerificationActive });
   const isAdminReq = (req) => isAdminEmail(req.userProfile?.email);
@@ -141,6 +141,30 @@ export function registerBotHostingRoutes(app, deps) {
     const a = Buffer.from(String(given || "")), b = Buffer.from(String(internalKey || ""));
     return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
   };
+  // An off-Render copy of the bot-service's own backup (see bot-service/bot-server.js, which pushes here on a
+  // schedule): stored in Firestore, a separate service from Render entirely, so it survives even if Render,
+  // the bot-service, or its Postgres database are lost all at once. Each push is the full current state, so
+  // overwriting the one stored document is correct here -- this is the backup artifact itself, not a user record.
+  app.post("/api/internal/bot-backup", async (req, res) => {
+    if (!keyOk(req.get("x-internal-key"))) return res.status(401).json({ error: "Unauthorized." });
+    try {
+      await db.collection("systemBackups").doc("bot-service").set({ ...req.body, receivedAt: Date.now() });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: "Could not store the backup." });
+    }
+  });
+
+  app.get("/api/admin/bots/off-render-backup", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
+    try {
+      const doc = await db.collection("systemBackups").doc("bot-service").get();
+      if (!doc.exists) return res.status(404).json({ error: "No backup has been received yet." });
+      res.json(doc.data());
+    } catch (err) {
+      res.status(500).json({ error: "Could not load the stored backup." });
+    }
+  });
+
   app.post("/api/internal/bot-notify", async (req, res) => {
     if (!keyOk(req.get("x-internal-key"))) return res.status(401).json({ error: "Unauthorized." });
     const { uid, kind, serverName, expiresAt, deleteAt } = req.body || {};
@@ -159,6 +183,25 @@ export function registerBotHostingRoutes(app, deps) {
       console.error("[bot-notify] email failed", err?.code || err?.name || "ERROR");
       res.status(502).json({ error: "Could not send." });
     }
+  });
+
+  // ------------------------------------------------------------------ admin: data durability
+  // These exist so a lost or replaced bot-service/database is a recoverable event, not a permanent one: see
+  // bot-service/bots.js (reconcileFromHeroku) and bot-server.js (backup/restore) for what each actually does.
+  app.post("/api/admin/bots/reconcile-heroku", requireAuth, requireAdmin, L.adminWrite, async (req, res) => {
+    try { res.json(await botServiceFetch("/internal/admin/reconcile-heroku", { method: "POST" })); }
+    catch (err) { res.status(err.status || 500).json({ error: "Could not reconcile from Heroku." }); }
+  });
+  app.get("/api/admin/bots/backup", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
+    try {
+      const data = await botServiceFetch("/internal/admin/backup");
+      res.set("Content-Disposition", `attachment; filename="es-teams-bot-backup-${new Date(data.exportedAt).toISOString().slice(0, 10)}.json"`);
+      res.json(data);
+    } catch (err) { res.status(err.status || 500).json({ error: "Could not export a backup." }); }
+  });
+  app.post("/api/admin/bots/restore", requireAuth, requireAdmin, L.adminWrite, async (req, res) => {
+    try { res.json(await botServiceFetch("/internal/admin/restore", { method: "POST", body: JSON.stringify(req.body || {}) })); }
+    catch (err) { res.status(err.status || 500).json({ error: "Could not restore from that backup." }); }
   });
 
   // ------------------------------------------------------------------ admin: servers

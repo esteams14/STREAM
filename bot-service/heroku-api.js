@@ -155,6 +155,33 @@ export class HerokuClient {
   getAccount() { return this.request("GET", "/account"); }
 
   // ---- apps ----
+  /**
+   * Heroku itself is the one thing that cannot be wiped by replacing our own database or hosting service: every
+   * app it is running for us is ground truth for "does this bot still exist, and who does it belong to". These
+   * three reads are what lets a reconciliation pass rebuild lost database rows from that ground truth.
+   */
+  async listApps() {
+    const apps = [];
+    let range;
+    for (;;) {
+      const res = await this.request("GET", "/apps" + (range ? "" : ""), { headers: range ? { Range: range } : {}, raw: true });
+      const page = JSON.parse(await res.text());
+      apps.push(...page);
+      const next = res.headers.get("next-range");
+      if (!next) break;
+      range = next;
+    }
+    return apps;
+  }
+
+  async getConfigVars(appName) {
+    return this.request("GET", `/apps/${encodeURIComponent(appName)}/config-vars`);
+  }
+
+  async getAppInfo(appName) {
+    return this.request("GET", `/apps/${encodeURIComponent(appName)}`);
+  }
+
   async createApp(name) {
     const common = { name, region: this.cfg.region, stack: this.cfg.stack };
     try {

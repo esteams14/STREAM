@@ -128,6 +128,50 @@ app.post("/internal/bots/source/refresh", async (req, res) => {
   catch (err) { res.status(502).json({ error: "Could not refresh the bot source from GitHub." }); }
 });
 
+// Lets an admin re-run the Heroku reconciliation on demand (connecting a fresh database, recovering from an
+// outage) instead of only ever happening automatically at boot.
+app.post("/internal/admin/reconcile-heroku", async (req, res) => {
+  try { res.json(await bots.reconcileFromHeroku()); }
+  catch (err) { res.status(500).json({ error: "Could not reconcile from Heroku." }); }
+});
+
+/**
+ * A full export of everything that cannot be reconstructed from Heroku alone (exact plan/duration, coin cost,
+ * claim history, the saved GitHub source) -- the backup half of the safety net the reconciliation pass cannot
+ * cover by itself. Restoring only ever adds rows that are missing; it never touches or overwrites one that
+ * already exists, by app_name for servers and by id for the GitHub source version.
+ */
+app.get("/internal/admin/backup", async (req, res) => {
+  try {
+    const [servers, source] = await Promise.all([bots.store.listAll(), bots.sourceStore.getActiveSourceVersion()]);
+    res.json({ exportedAt: Date.now(), servers, source });
+  } catch (err) { res.status(500).json({ error: "Could not export a backup." }); }
+});
+
+app.post("/internal/admin/restore", async (req, res) => {
+  const servers = Array.isArray(req.body?.servers) ? req.body.servers : [];
+  const source = req.body?.source;
+  let restoredServers = 0, skippedServers = 0, restoredSource = false;
+  try {
+    const known = await bots.store.knownAppNames();
+    for (const server of servers) {
+      if (!server.appName) { skippedServers++; continue; }
+      if (known.has(server.appName)) { skippedServers++; continue; }
+      await bots.store.insertRecovered({
+        id: server.id || crypto.randomBytes(12).toString("base64url"), uid: server.uid, label: server.label || "Restored server",
+        phoneNumber: server.phoneNumber, sessionId: server.sessionId, status: server.status || "starting", phase: server.phase || "starting",
+        appName: server.appName, appUrl: server.appUrl, appId: server.appId, planTier: server.planTier, createdAt: server.createdAt,
+      });
+      restoredServers++;
+    }
+    if (source && !(await bots.sourceStore.getActiveSourceVersion())) {
+      await bots.sourceStore.saveRepository(source.originalName, "restore");
+      restoredSource = true;
+    }
+    res.json({ restoredServers, skippedServers, restoredSource });
+  } catch (err) { res.status(500).json({ error: "Could not complete the restore." }); }
+});
+
 app.post("/internal/bots/notify-update", async (req, res) => {
   const commitSha = String(req.body?.commitSha || "");
   if (!commitSha) return res.status(400).json({ error: "commitSha is required." });
@@ -249,6 +293,51 @@ try {
   console.error("FATAL: could not initialise the deployment database:", err.message);
   process.exit(1);
 }
+
+// Self-heal a database that lost its records (a new Postgres instance, a migration, a lost host): Heroku itself
+// still knows which apps it is running for us and, via OWNER_UID, who they belong to. Safe to run on every
+// boot -- it only ever adds a row for an app_name the table does not already have.
+try {
+  const result = await bots.reconcileFromHeroku();
+  if (result.recovered || result.skipped) {
+    console.log(`[startup] reconciled from Heroku: ${result.recovered} server(s) recovered, ${result.skipped} skipped (no owner on record), out of ${result.checked} unrecognised app(s).`);
+  }
+} catch (err) {
+  console.error("[startup] Heroku reconciliation failed (continuing without it):", err.message);
+}
+
+// The admin's saved GitHub repository lives in this same database. If it is ever empty but the operator has
+// BOT_SOURCE_REPO set in the environment (which survives a database replacement), reseed it automatically
+// instead of leaving every deployment broken until someone re-opens the admin panel.
+try {
+  const active = await bots.sourceStore.getActiveSourceVersion();
+  if (!active && process.env.BOT_SOURCE_REPO) {
+    await bots.sourceStore.saveRepository(process.env.BOT_SOURCE_REPO, "auto-reseed-from-env");
+    console.log("[startup] reseeded the GitHub source repository from BOT_SOURCE_REPO.");
+  }
+} catch (err) {
+  console.error("[startup] could not reseed the GitHub source repository:", err.message);
+}
+
+// An off-Render copy of this backup, pushed to the website's own database on a schedule so it survives even if
+// Render, the bot-service, or its Postgres database disappear together (what actually happened this time).
+async function pushOffRenderBackup() {
+  if (!bots.config.site?.baseUrl || !bots.config.internalApiKey) return;
+  try {
+    const [servers, source] = await Promise.all([bots.store.listAll(), bots.sourceStore.getActiveSourceVersion()]);
+    const resp = await fetch(`${bots.config.site.baseUrl}/api/internal/bot-backup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-internal-key": bots.config.internalApiKey },
+      body: JSON.stringify({ exportedAt: Date.now(), servers, source }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!resp.ok) console.error(`[backup] site rejected the backup push (HTTP ${resp.status})`);
+  } catch (err) {
+    console.error("[backup] could not push the off-Render backup:", err.message);
+  }
+}
+setInterval(pushOffRenderBackup, 6 * 60 * 60 * 1000).unref();
+pushOffRenderBackup(); // also once at boot, so a fresh deployment is covered immediately rather than waiting 6 hours
 
 app.listen(PORT, () => {
   console.log(`Bot service listening on port ${PORT}`);

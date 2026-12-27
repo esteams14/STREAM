@@ -478,7 +478,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CSRF_EXEMPT_PREFIXES = ["/api/v1/", "/embed/"];
 
 // Server-to-server calls (no browser, no cookies): the bot service asks the site to send expiry emails with the shared internal key.
-const NO_ORIGIN_EXEMPT_PATHS = ["/api/paystack/webhook", "/api/internal/bot-notify"];
+const NO_ORIGIN_EXEMPT_PATHS = ["/api/paystack/webhook", "/api/internal/bot-notify", "/api/internal/bot-backup"];
 // Every deployed bot calls this family directly (axios, no browser, no Origin header) using its own signed
 // owner token -- that token is the real authentication here, not the Origin header this guard otherwise checks.
 const NO_ORIGIN_EXEMPT_PREFIXES = ["/api/internal/bot-owner/"];

@@ -42,6 +42,10 @@ const EXEMPT_PREFIXES = [
   "/api/internal/bot-owner/",
   // GitHub's own webhook delivery IPs; the HMAC signature on every request is the real authentication here.
   "/api/webhooks/github",
+  // Every other bot-service <-> website call (expiry emails, the off-Render backup push): same reasoning, and
+  // each is independently authenticated with its own shared key, not by Origin or IP.
+  "/api/internal/bot-notify",
+  "/api/internal/bot-backup",
 ];
 const EXEMPT_PATHS = new Set(["/health", "/robots.txt", "/favicon.svg", "/favicon.ico", "/outbound-ip", "/api/security/my-ip", "/visitor-support.js"]);
 

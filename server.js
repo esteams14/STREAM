@@ -3269,7 +3269,7 @@ app.get("/tools/ocr-tool", scrapeGate, (req, res) => {
 });
 
 registerBotHostingRoutes(app, {
-  requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile,
+  requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile, db,
   isAdminEmail, isBusinessActive: businessIsActive, isVerificationActive, verifyCaptcha, createChallenge,
   altchaKey: ALTCHA_HMAC_KEY, internalKey: INTERNAL_API_KEY, sendBotServerEmail, siteOrigin,
 });
@@ -3287,9 +3287,13 @@ registerBotOwnerBridgeRoutes(app, {
 
 // GitHub -> website -> every active deployed bot. GITHUB_WEBHOOK_SECRET must match the secret set on the
 // repository's webhook (Settings -> Webhooks), with content type "application/json".
+// BOT_SOURCE_REPO may be set either as a full URL (https://github.com/owner/repo, what the admin panel and the
+// bot-service's own reseed-from-env step expect) or as the bare "owner/repo" GitHub uses in its webhook payload
+// -- both are accepted here so the same env var value works in both places.
+const watchedRepoMatch = /github\.com\/([^\/]+\/[^\/]+?)(?:\.git)?\/?$|^([^\/]+\/[^\/]+)$/.exec((process.env.BOT_SOURCE_REPO || "").trim());
 registerGitHubWebhookRoutes(app, {
   botServiceFetch, webhookSecret: process.env.GITHUB_WEBHOOK_SECRET || "",
-  watchedRepo: process.env.BOT_SOURCE_REPO || "",
+  watchedRepo: watchedRepoMatch ? (watchedRepoMatch[1] || watchedRepoMatch[2]) : "",
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;

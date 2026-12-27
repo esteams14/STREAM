@@ -217,6 +217,34 @@ export class BotStore {
     const { rows } = await this.pool.query("SELECT * FROM bot_deployments ORDER BY created_at DESC");
     return rows.map(rowToBot);
   }
+
+  /** app_names already recorded, so a reconciliation pass knows which running Heroku apps are actually missing. */
+  async knownAppNames() {
+    const { rows } = await this.pool.query("SELECT app_name FROM bot_deployments WHERE app_name IS NOT NULL");
+    return new Set(rows.map((r) => r.app_name));
+  }
+
+  /**
+   * Rebuilds one row from what a still-running Heroku app can tell us about itself. Used only for an app_name
+   * that is not already in the table (reconcileFromHeroku checks that first) -- ON CONFLICT DO NOTHING is the
+   * second line of defense, so this can never overwrite a record that already exists for any reason.
+   */
+  async insertRecovered(record) {
+    const now = Date.now();
+    const { rows } = await this.pool.query(
+      `INSERT INTO bot_deployments
+        (id, uid, label, phone_number, status, phase, app_name, app_url, app_id, session_id,
+         plan_tier, phase_started_at, next_check_at, created_at, updated_at, last_error)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       ON CONFLICT (app_name) WHERE app_name IS NOT NULL DO NOTHING
+       RETURNING *`,
+      [record.id, record.uid, record.label, record.phoneNumber || null, record.status, record.phase,
+       record.appName, record.appUrl || null, record.appId || null, record.sessionId || null,
+       record.planTier || "premium", now, now, record.createdAt || now, now,
+       "Recovered automatically after the server's own record was missing. Some details (plan length, exact start date) could not be recovered and may need review."]
+    );
+    return rows[0] ? rowToBot(rows[0]) : null;
+  }
   async countActive() {
     const { rows } = await this.pool.query("SELECT count(*)::int AS n FROM bot_deployments WHERE status = ANY($1)", [ACTIVE_STATUSES]);
     return rows[0].n;

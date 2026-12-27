@@ -830,6 +830,49 @@ export class BotOrchestrator {
    * acted on it yet). Kept in memory: the worst case of a bot-service restart is one extra notification, not a
    * missed one.
    */
+  /**
+   * The Postgres database is a cache of what is really running on Heroku, not the source of truth -- Heroku is.
+   * If the database is ever replaced (a new instance, a migration, recovering from a lost host), every app
+   * Heroku still runs for us is reconstructed from its own config vars (OWNER_UID, SESSION_ID -- baked in at
+   * deploy time and untouched by anything that happens to our own database or hosting service). Apps with no
+   * OWNER_UID predate that config var and cannot be safely attributed to an account, so they are skipped and
+   * reported rather than guessed at. Never touches an app_name the database already has a row for.
+   */
+  async reconcileFromHeroku() {
+    const known = await this.store.knownAppNames();
+    let apps;
+    try { apps = await this.heroku.listApps(); }
+    catch (err) { this.log.error("[reconcile] could not list Heroku apps:", err.message); return { checked: 0, recovered: 0, skipped: 0, error: err.message }; }
+
+    const ours = apps.filter((app) => app.name.startsWith(`${this.config.appPrefix}-`) && !known.has(app.name));
+    let recovered = 0, skipped = 0;
+    for (const app of ours) {
+      try {
+        const vars = await this.heroku.getConfigVars(app.name);
+        if (!vars.OWNER_UID) { skipped++; this.log.warn(`[reconcile] ${app.name} has no OWNER_UID -- cannot attribute it to an account, left out.`); continue; }
+        await this.store.insertRecovered({
+          id: crypto.randomBytes(12).toString("base64url"),
+          uid: vars.OWNER_UID,
+          label: "Recovered server",
+          phoneNumber: vars.PHONE_NUMBER || null,
+          sessionId: vars.SESSION_ID || null,
+          status: "starting",
+          phase: "starting",
+          appName: app.name,
+          appUrl: app.web_url || null,
+          appId: app.id || null,
+          createdAt: app.created_at ? Date.parse(app.created_at) : undefined,
+        });
+        recovered++;
+        this.log.info(`[reconcile] recovered ${app.name} for uid ${vars.OWNER_UID}`);
+      } catch (err) {
+        skipped++;
+        this.log.error(`[reconcile] could not recover ${app.name}:`, err.message);
+      }
+    }
+    return { checked: ours.length, recovered, skipped };
+  }
+
   async notifyActiveBotsOfUpdate(commitSha) {
     this.lastNotifiedSha ||= new Map();
     const bots = (await this.store.listAll()).filter((b) => ACTIVE_STATUSES.includes(b.status));
