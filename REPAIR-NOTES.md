@@ -6,3 +6,8 @@ Order: 1) bot service (bot-service/) 2) website 3) bot repository, then redeploy
 Required (already used): the same INTERNAL_API_KEY on website and bot service; SITE_BASE_URL on the bot service.
 After deploying, open Admin and save the repository URL once so the durable copy exists.
 Also check that the bot service DATABASE_URL points to a database that does not expire or get recreated.
+
+## Server ownership (action needed)
+1. Deploy bot service and website. 2. Website > Deploy Bot > Servers: save your owner WhatsApp number.
+3. Redeploy every server. Until then its .pair / .server commands are refused (old account-wide tokens no longer work).
+New Firestore collection: botOwners/{uid}; keep client access to it closed. Shared management is not offered.

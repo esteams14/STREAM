@@ -21,11 +21,23 @@ export function registerBotOwnerBridgeRoutes(app, {
   const limiter = new SimpleRateLimiter(20, 10_000, (req) => req.body?.uid || req.ip, "Too many requests. Please try again shortly.");
   const write = limiter.middleware ? limiter.middleware() : (req, res, next) => next();
 
-  function auth(req, res, next) {
+  // Two checks on every call: the token belongs to this exact server, and that server is linked to the account
+  // owner's WhatsApp number. Pairing someone else's number to a server never gives them control of the account.
+  async function auth(req, res, next) {
     const uid = String(req.body?.uid || "").trim();
     const token = String(req.body?.token || "").trim();
-    if (!uid || !token) return res.status(401).json({ error: "Missing credentials." });
-    if (!safeEqualHex(token, ownerTokenFor(config, uid))) return res.status(401).json({ error: "Invalid credentials." });
+    const botId = String(req.body?.botId || "").trim();
+    if (!uid || !token || !botId) return res.status(401).json({ error: "Redeploy this server from the website to use server commands." });
+    if (!safeEqualHex(token, ownerTokenFor(config, uid, botId))) return res.status(401).json({ error: "Invalid credentials." });
+    try {
+      const linked = String((await db.collection("botOwners").doc(uid).get()).data()?.phoneNumber || "");
+      if (!linked) return res.status(403).json({ error: "Set your owner WhatsApp number on the website first (Deploy Bot > Servers)." });
+      const { bots = [] } = await botServiceFetch(`/internal/bots?${new URLSearchParams({ uid })}`);
+      const mine = bots.find((bot) => bot.id === botId);
+      if (!mine || String(mine.phoneNumber || "") !== linked) return res.status(403).json({ error: "Only the account owner's WhatsApp number can manage servers." });
+    } catch {
+      return res.status(503).json({ error: "Ownership could not be checked. Try again shortly." });
+    }
     req.ownerUid = uid;
     next();
   }

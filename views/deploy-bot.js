@@ -430,6 +430,11 @@ input{font-family:inherit}
       <button type="button" data-seg="mine" class="active">My servers</button>
       <button type="button" data-seg="buy">Buy a server</button>
     </div>
+    <div class="db-field">
+      <input type="tel" id="ownerNumber" inputmode="numeric" placeholder="Your WhatsApp number, e.g. 2348012345678" aria-label="Owner WhatsApp number">
+      <button type="button" id="ownerNumberSave" class="db-btn">Save owner number</button>
+      <small id="ownerNumberNote">Only this number can manage your servers with bot commands.</small>
+    </div>
     <div id="serversMine"><div id="botsList"><div class="db-skel"></div><div class="db-skel"></div></div></div>
     <div id="serversBuy" hidden>
       <form id="deployForm">
@@ -502,6 +507,14 @@ input{font-family:inherit}
     var opt = { method: method, headers: {} };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     return fetch(url, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var failure = new Error(d.error || 'Request failed'); failure.code = d.code; throw failure; } return d; }); });
+  }
+  if ($('ownerNumber')) {
+    fetch('/api/bot-owner-number').then(function(r){ return r.ok ? r.json() : {}; }).then(function(d){ $('ownerNumber').value = d.phoneNumber || ''; }).catch(function(){});
+    $('ownerNumberSave').addEventListener('click', function(){
+      api('POST', '/api/bot-owner-number', { phoneNumber: $('ownerNumber').value })
+        .then(function(d){ $('ownerNumber').value = d.phoneNumber; toast('Owner number saved'); })
+        .catch(function(x){ toast(x.message); });
+    });
   }
   function toast(message){
     var t = el('div', 'db-toast', message); document.body.appendChild(t);

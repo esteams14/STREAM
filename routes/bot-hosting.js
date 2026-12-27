@@ -168,6 +168,18 @@ export function registerBotHostingRoutes(app, deps) {
     }
   });
 
+  // The one WhatsApp number allowed to manage this account's servers from a bot. Only the signed-in account sets it.
+  app.get("/api/bot-owner-number", requireAuth, async (req, res) => {
+    try { res.set("Cache-Control", "no-store").json({ phoneNumber: (await db.collection("botOwners").doc(req.uid).get()).data()?.phoneNumber || "" }); }
+    catch { res.status(500).json({ error: "Could not load your number." }); }
+  });
+  app.post("/api/bot-owner-number", requireAuth, async (req, res) => {
+    const phoneNumber = String(req.body?.phoneNumber || "").replace(/\D/g, "");
+    if (phoneNumber && !/^\d{8,15}$/.test(phoneNumber)) return res.status(400).json({ error: "Enter the number with its country code." });
+    try { await db.collection("botOwners").doc(req.uid).set({ phoneNumber, updatedAt: Date.now() }); res.json({ ok: true, phoneNumber }); }
+    catch { res.status(500).json({ error: "Could not save your number." }); }
+  });
+
   app.get("/api/internal/bot-source-config", async (req, res) => {
     if (!keyOk(req.get("x-internal-key"))) return res.status(401).json({ error: "Unauthorized." });
     try {

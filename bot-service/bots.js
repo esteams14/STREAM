@@ -96,7 +96,8 @@ export class BotOrchestrator {
     if (key) vars.ES_TEAMS_API_KEY = key;
     // Lets this one server call back into the website as its own owner only -- never as anyone else's account.
     vars.OWNER_UID = bot.uid;
-    vars.OWNER_TOKEN = ownerTokenFor(this.config, bot.uid);
+    vars.OWNER_TOKEN = ownerTokenFor(this.config, bot.uid, bot.id);
+    vars.OWNER_BOT_ID = bot.id;
     // Keep Node inside the dyno's memory: without a limit it can grow into swap and stop answering.
     vars.NODE_OPTIONS = `--max-old-space-size=${Math.floor(ramMbFor(this.dynoSizeFor(bot)) * 0.7)}`;
     return vars;

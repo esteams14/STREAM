@@ -99,8 +99,9 @@ export function loadConfig(env = process.env) {
   };
 }
 
-export function ownerTokenFor(config, uid) {
-  return crypto.createHmac('sha256', String(config.ownerBridgeSecret || '')).update(`esteams-owner:${uid}`).digest('hex');
+/** Bound to one server, so a bot linked to someone else's number cannot act as the account. */
+export function ownerTokenFor(config, uid, botId) {
+  return crypto.createHmac('sha256', String(config.ownerBridgeSecret || '')).update(`esteams-owner:${uid}:${botId}`).digest('hex');
 }
 
 export function bridgeTokenFor(config, appName) {
