@@ -8,6 +8,6 @@ After deploying, open Admin and save the repository URL once so the durable copy
 Also check that the bot service DATABASE_URL points to a database that does not expire or get recreated.
 
 ## Server ownership (action needed)
-1. Deploy bot service and website. 2. Website > Deploy Bot > Servers: save your owner WhatsApp number.
+1. Deploy bot service and website. 2. Website > Deploy Bot > settings button (bottom right): save your owner WhatsApp number.
 3. Redeploy every server. Until then its .pair / .server commands are refused (old account-wide tokens no longer work).
 New Firestore collection: botOwners/{uid}; keep client access to it closed. Shared management is not offered.

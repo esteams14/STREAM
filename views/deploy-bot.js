@@ -340,6 +340,10 @@ input{font-family:inherit}
 @media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
 @media (prefers-reduced-motion:reduce){.db-navbox,.db-sheet,.db-overlay{transition:none}}
 
+/* Owner-number settings: its own button and sheet, like the Trading page's settings. */
+.db-settings-fab{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:92;width:48px;height:48px;border-radius:50%;background:var(--card);border:1px solid var(--border-strong);color:var(--text);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.db-settings-fab svg{width:22px;height:22px}
+#ownerNumber{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:12px;font-size:16px}
 </style>
 </head>
 <body>
@@ -430,11 +434,6 @@ input{font-family:inherit}
       <button type="button" data-seg="mine" class="active">My servers</button>
       <button type="button" data-seg="buy">Buy a server</button>
     </div>
-    <div class="db-field">
-      <input type="tel" id="ownerNumber" inputmode="numeric" placeholder="Your WhatsApp number, e.g. 2348012345678" aria-label="Owner WhatsApp number">
-      <button type="button" id="ownerNumberSave" class="db-btn">Save owner number</button>
-      <small id="ownerNumberNote">Only this number can manage your servers with bot commands.</small>
-    </div>
     <div id="serversMine"><div id="botsList"><div class="db-skel"></div><div class="db-skel"></div></div></div>
     <div id="serversBuy" hidden>
       <form id="deployForm">
@@ -460,6 +459,22 @@ input{font-family:inherit}
       <button type="button" class="db-sheet-close" id="deployClose" aria-label="Close">&times;</button>
     </div>
     <div id="deployBody"></div>
+  </div>
+</div>
+
+<button type="button" class="db-settings-fab" id="ownerFab" aria-label="Settings">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.08a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.08a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+</button>
+<div class="db-overlay" id="ownerOverlay" role="dialog" aria-modal="true" aria-labelledby="ownerTitle">
+  <div class="db-overlay-card">
+    <div class="db-sheet-head">
+      <div class="db-overlay-title" id="ownerTitle">Save Your Number</div>
+      <button type="button" class="db-sheet-close" id="ownerClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="db-overlay-sub">Only this WhatsApp number can manage your servers with bot commands.</div>
+    <div class="db-field"><input type="tel" id="ownerNumber" inputmode="numeric" placeholder="e.g. 2348012345678" aria-label="Your WhatsApp number with country code"></div>
+    <button type="button" class="db-btn" id="ownerNumberSave">Save number</button>
+    <div class="db-overlay-sub" id="ownerStatus" role="status" style="margin:10px 0 0"></div>
   </div>
 </div>
 
@@ -507,14 +522,6 @@ input{font-family:inherit}
     var opt = { method: method, headers: {} };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     return fetch(url, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var failure = new Error(d.error || 'Request failed'); failure.code = d.code; throw failure; } return d; }); });
-  }
-  if ($('ownerNumber')) {
-    fetch('/api/bot-owner-number').then(function(r){ return r.ok ? r.json() : {}; }).then(function(d){ $('ownerNumber').value = d.phoneNumber || ''; }).catch(function(){});
-    $('ownerNumberSave').addEventListener('click', function(){
-      api('POST', '/api/bot-owner-number', { phoneNumber: $('ownerNumber').value })
-        .then(function(d){ $('ownerNumber').value = d.phoneNumber; toast('Owner number saved'); })
-        .catch(function(x){ toast(x.message); });
-    });
   }
   function toast(message){
     var t = el('div', 'db-toast', message); document.body.appendChild(t);
@@ -1077,6 +1084,29 @@ input{font-family:inherit}
 
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { if (state.overlay === 'deploy' && state.deployMode === 'form') loadDash(); else route(); } else { clearTimeout(state.listTimer); stopTimers(); stopDeployPoll(); } });
   route();
+  // Owner number: self-contained, shares nothing with the server or deployment overlays.
+  (function(){
+    var overlay = $('ownerOverlay'), input = $('ownerNumber'), save = $('ownerNumberSave'), status = $('ownerStatus');
+    if (!overlay) return;
+    function load(){
+      status.textContent = 'Loading…'; save.disabled = true;
+      fetch('/api/bot-owner-number').then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to save your number.' : d.error); return d; }); })
+        .then(function(d){ input.value = d.phoneNumber || ''; status.textContent = ''; save.disabled = false; })
+        .catch(function(x){ status.textContent = x.message || 'Could not load your number.'; });
+    }
+    $('ownerFab').addEventListener('click', function(){ overlay.classList.add('show'); load(); });
+    function close(){ overlay.classList.remove('show'); }
+    $('ownerClose').addEventListener('click', close);
+    overlay.addEventListener('click', function(e){ if (e.target === overlay) close(); });
+    save.addEventListener('click', function(){
+      save.disabled = true; status.textContent = 'Saving…';
+      api('POST', '/api/bot-owner-number', { phoneNumber: input.value })
+        .then(function(d){ input.value = d.phoneNumber; status.textContent = 'Saved.'; })
+        .catch(function(x){ status.textContent = x.message; })
+        .then(function(){ save.disabled = false; });
+    });
+  })();
+
 })();
 </script>
 </body>

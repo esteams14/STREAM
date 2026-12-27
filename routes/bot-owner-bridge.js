@@ -31,7 +31,7 @@ export function registerBotOwnerBridgeRoutes(app, {
     if (!safeEqualHex(token, ownerTokenFor(config, uid, botId))) return res.status(401).json({ error: "Invalid credentials." });
     try {
       const linked = String((await db.collection("botOwners").doc(uid).get()).data()?.phoneNumber || "");
-      if (!linked) return res.status(403).json({ error: "Set your owner WhatsApp number on the website first (Deploy Bot > Servers)." });
+      if (!linked) return res.status(403).json({ error: "Set your owner WhatsApp number on the website first (Deploy Bot > settings button)." });
       const { bots = [] } = await botServiceFetch(`/internal/bots?${new URLSearchParams({ uid })}`);
       const mine = bots.find((bot) => bot.id === botId);
       if (!mine || String(mine.phoneNumber || "") !== linked) return res.status(403).json({ error: "Only the account owner's WhatsApp number can manage servers." });
