@@ -827,20 +827,21 @@ input{font-family:inherit}
   function settingsTab(card, b){
     card.appendChild(el('div', 'db-card-title', 'Settings'));
     var f = el('div'); card.appendChild(f);
-    f.appendChild(el('div', 'db-hint', b.label + ' is named automatically and cannot be renamed.'));
+    f.appendChild(el('label', 'db-label', 'Server name (leave empty for the default)'));
+    var nm = el('input', 'db-input'); nm.maxLength = 40; f.appendChild(nm);
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
     f.appendChild(el('div', 'db-hint', 'Saving restarts the server to apply option changes.'));
     var inputs = {};
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
-      cfg.innerHTML = ''; var c = d.config || {};
+      cfg.innerHTML = ''; var c = d.config || {}; nm.value = c.SERVER_NAME || ''; inputs.SERVER_NAME = nm;
       [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       cfg.appendChild(el('div', 'db-card-title', 'Protection'));
-      [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_BUG', 'Anti-Bug'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
+      [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_BUG', 'Anti-Bug'], ['ANTI_VV', 'Anti-ViewOnce'], ['ANTI_BAN', 'Anti-Ban'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox';
-        cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row);
+        cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'ANTI_BAN' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row);
         cb.addEventListener('change', function(){ inputs[o[0]] = cb; });
       });
       var em = { type: 'text', value: c.INCOGNITO_VV_EMOJI || '\u2764\uFE0F' };

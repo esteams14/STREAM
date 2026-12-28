@@ -8,7 +8,7 @@ export const TERMINAL_PHASES = ["failed", "stopped", "empty"];
 /** next_check_at for a slot with nothing to do: far in the future so the reconciler never leases it. */
 export const NEVER_MS = 8.64e15;
 export const sessionKeyFor = (bot) => bot.sessionId || bot.phoneNumber || null;
-export const serverName = (bot) => (bot.serverNo ? `Server ${bot.serverNo}` : bot.label || "Server");
+export const serverName = (bot) => bot.userConfig?.SERVER_NAME || (bot.serverNo ? `Server ${bot.serverNo}` : bot.label || "Server");
 
 const SCHEMA = `
 -- One migrator at a time (several service instances can start together); the lock is released when this statement batch commits.

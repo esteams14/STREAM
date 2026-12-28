@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { MassRedeploy } from "./mass-redeploy.js";
 import express from "express";
 import "dotenv/config";
 import { createOrchestrator } from "./bots.js";
@@ -130,6 +131,16 @@ app.post("/internal/bots/source/refresh", async (req, res) => {
 
 // Lets an admin re-run the Heroku reconciliation on demand (connecting a fresh database, recovering from an
 // outage) instead of only ever happening automatically at boot.
+const mass = new MassRedeploy({ bots, store: bots.store });
+mass.init().catch((err) => console.error("[mass-redeploy] init failed:", err.message));
+app.get("/internal/admin/mass", (req, res) => res.json({ job: mass.job }));
+app.post("/internal/admin/mass/:action", async (req, res) => {
+  try {
+    if (!["start", "pause", "resume", "cancel"].includes(req.params.action)) return res.status(404).json({ error: "Unknown action." });
+    res.json({ job: await mass.action(req.params.action) });
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
+
 app.post("/internal/admin/reconcile-heroku", async (req, res) => {
   try { res.json(await bots.reconcileFromHeroku()); }
   catch (err) { res.status(500).json({ error: "Could not reconcile from Heroku." }); }

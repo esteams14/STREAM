@@ -120,6 +120,13 @@ export function registerBotOwnerBridgeRoutes(app, {
     } catch (err) { res.status(err.status || 500).json({ error: err.message || "Could not deploy on that server." }); }
   });
 
+  app.post("/api/internal/bot-owner/servers/:id/rename", write, auth, async (req, res) => {
+    try {
+      await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/settings`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid, config: { SERVER_NAME: String(req.body?.name || "") } }) });
+      res.json({ ok: true });
+    } catch (err) { res.status(err.status || 500).json({ error: err.message || "Could not rename the server." }); }
+  });
+
   const ACTIONS = new Set(["start", "stop", "restart", "delete"]);
   app.post("/api/internal/bot-owner/servers/:id/:action", write, auth, async (req, res) => {
     const action = String(req.params.action || "");

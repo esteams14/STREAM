@@ -213,6 +213,15 @@ export function registerBotHostingRoutes(app, deps) {
   // ------------------------------------------------------------------ admin: data durability
   // These exist so a lost or replaced bot-service/database is a recoverable event, not a permanent one: see
   // bot-service/bots.js (reconcileFromHeroku) and bot-server.js (backup/restore) for what each actually does.
+  app.get("/api/admin/bots/mass", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
+    try { res.json(await botServiceFetch("/internal/admin/mass", { headers: adminHdr(req) })); }
+    catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  });
+  app.post("/api/admin/bots/mass/:action", requireAuth, requireSiteOrigin, requireAdmin, L.adminWrite, async (req, res) => {
+    try { res.json(await botServiceFetch(`/internal/admin/mass/${encodeURIComponent(req.params.action)}`, { method: "POST", headers: adminHdr(req) })); }
+    catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  });
+
   app.post("/api/admin/bots/reconcile-heroku", requireAuth, requireAdmin, L.adminWrite, async (req, res) => {
     try { res.json(await botServiceFetch("/internal/admin/reconcile-heroku", { method: "POST" })); }
     catch (err) { res.status(err.status || 500).json({ error: "Could not reconcile from Heroku." }); }

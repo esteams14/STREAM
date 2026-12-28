@@ -1306,6 +1306,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
       <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
     </div>
     <div class="ad-card-body"><div class="ad-card-body-inner">
+      <div><button type="button" class="ad-modal-btn primary" data-mass="start">Redeploy all</button> <button type="button" class="ad-modal-btn primary" data-mass="pause">Pause</button> <button type="button" class="ad-modal-btn primary" data-mass="resume">Resume</button> <button type="button" class="ad-modal-btn primary" data-mass="cancel">Cancel pending</button> <div id="massStatus"></div></div>
       <div class="ad-tpl-status" id="botApiKeyStatusRow">
         <span id="botApiKeyStatusText">Checking developer API key…</span>
         <button type="button" class="ad-tpl-check-btn" id="botApiKeyEditBtn" aria-label="Edit developer API key" title="Edit developer API key">
@@ -3633,7 +3634,26 @@ srcRepoUrl.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !srcRepoUrl.hasAttribute('readonly')) { srcRepoUrl.value = srcRepoOriginal; setSourceRepoEditing(false); }
 });
 
-async function loadBotApiKeyStatus(){
+function showMass(job) {
+    const box = document.getElementById('massStatus');
+    if (!job) { box.textContent = 'No mass redeployment yet.'; return; }
+    const count = (s) => job.items.filter((i) => i.state === s).length;
+    const total = job.items.length, done = count('done'), failed = count('failed');
+    const now = job.items.find((i) => i.state === 'deploying');
+    box.textContent = job.state + ': ' + (done + failed) + ' / ' + total + ' (' + (total ? Math.round((done + failed) * 100 / total) : 100) + '%) | succeeded ' + done + ' | failed ' + failed + ' | remaining ' + count('pending') + ' | current: ' + (now ? now.name : 'none');
+    job.items.forEach((i) => { const row = document.createElement('div'); row.textContent = i.name + ' - ' + i.state + (i.state === 'failed' ? ': ' + i.error : ''); box.appendChild(row); });
+  }
+  async function loadMass() { try { showMass((await getJSON('/api/admin/bots/mass')).job); } catch (e) {} }
+  document.querySelectorAll('[data-mass]').forEach((b) => b.addEventListener('click', async () => {
+    const act = b.getAttribute('data-mass');
+    if (act === 'start' && !(await askConfirm('Redeploy all active servers?', 'They are redeployed one at a time.'))) return;
+    try { showMass((await postJSON('/api/admin/bots/mass/' + act)).job); }
+    catch (e) { document.getElementById('massStatus').textContent = e.message; }
+  }));
+  loadMass();
+  setInterval(loadMass, 8000);
+
+  async function loadBotApiKeyStatus(){
   const row = document.getElementById('botApiKeyStatusRow');
   const text = document.getElementById('botApiKeyStatusText');
   try {
