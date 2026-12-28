@@ -201,6 +201,10 @@ input{font-family:inherit}
   background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 .db-overlay.show{opacity:1;pointer-events:auto}
+.cr-emojis{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cr-emoji{width:46px;height:46px;border-radius:13px;border:1px solid var(--border-strong);background:var(--card2);font-size:1.4rem;line-height:1;display:flex;align-items:center;justify-content:center;transition:transform .15s var(--ease),border-color .2s var(--ease),background .2s var(--ease)}
+.cr-emoji:active{transform:scale(.92)}
+.cr-emoji.on{border-color:var(--accent);background:rgba(0,224,255,.14);box-shadow:0 0 0 2px rgba(0,224,255,.22)}
 .db-pencil{display:inline-flex;padding:7px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
 .db-sheet-overlay:not(.show){visibility:hidden}
 .db-sheet-overlay.show{visibility:visible}
@@ -612,13 +616,17 @@ input{font-family:inherit}
     c.appendChild(el('div', 'db-overlay-sub', 'Only the display name changes' + (b.serverNo ? '. This stays Server ' + b.serverNo + '.' : '.') + ' Leave empty for the default.'));
     var i = el('input', 'db-input'); i.maxLength = 40; i.placeholder = 'e.g. John bot'; i.value = b.label === 'Server ' + b.serverNo ? '' : b.label; c.appendChild(i);
     var row = el('div', 'db-overlay-actions'); row.style.marginTop = '16px'; c.appendChild(row);
-    var no = el('button', 'db-btn', 'Cancel'), yes = el('button', 'db-btn', 'Save'); no.type = yes.type = 'button'; row.appendChild(no); row.appendChild(yes);
+    var no = el('button', 'db-btn db-btn-ghost', 'Cancel'), yes = el('button', 'db-btn', 'Save'); no.type = yes.type = 'button'; row.appendChild(no); row.appendChild(yes);
     function close(){ o.classList.remove('show'); setTimeout(function(){ o.remove(); }, 220); }
     no.addEventListener('click', close);
     o.addEventListener('click', function(e){ e.stopPropagation(); if (e.target === o) close(); });
     yes.addEventListener('click', function(){
       var name = i.value.trim(); yes.disabled = true;
-      api('POST', '/api/bots/' + b.id + '/settings', { config: { SERVER_NAME: name } }).then(function(){ toast('Saved'); close(); setTimeout(function(){ location.reload(); }, 400); })
+      api('POST', '/api/bots/' + b.id + '/settings', { config: { SERVER_NAME: name } }).then(function(d){
+        if (((d.config || {}).SERVER_NAME || '') !== name) throw new Error('The name was not saved. The bot service needs to be updated.');
+        b.label = name || 'Server ' + b.serverNo; (state.servers || []).forEach(function(x){ if (x.id === b.id) x.label = b.label; });
+        if (state.server && state.server.id === b.id) { state.server.label = b.label; $('srvName').textContent = b.label; }
+        renderList(); toast('Saved'); close(); })
         .catch(function(e){ toast(e.message); yes.disabled = false; });
     });
     document.body.appendChild(o); requestAnimationFrame(function(){ o.classList.add('show'); i.focus(); });
@@ -870,15 +878,15 @@ input{font-family:inherit}
       });
       var em = { type: 'text', value: c.INCOGNITO_VV_EMOJI || '\u2764\uFE0F' };
       cfg.appendChild(el('div', 'db-label', 'Incognito VV reaction'));
-      var grid = el('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+      var grid = el('div'); grid.className = 'cr-emojis';
       ['\u2764\uFE0F','🔥','😍','👀','😂','👍','🎉','💯','✨','😎','🙏','👏','🤩','💜','💙','🌚'].forEach(function(e){
-        var bt = el('button', 'db-btn', e); bt.type = 'button'; bt.style.cssText = 'width:auto;margin:0;padding:8px 12px'; bt.style.opacity = e === em.value ? '1' : '.45';
-        bt.addEventListener('click', function(){ em.value = e; inputs.INCOGNITO_VV_EMOJI = em; Array.prototype.forEach.call(grid.children, function(x){ x.style.opacity = x === bt ? '1' : '.45'; }); });
+        var bt = el('button', 'cr-emoji' + (e === em.value ? ' on' : ''), e); bt.type = 'button';
+        bt.addEventListener('click', function(){ em.value = e; inputs.INCOGNITO_VV_EMOJI = em; Array.prototype.forEach.call(grid.children, function(x){ x.classList.toggle('on', x === bt); }); });
         grid.appendChild(bt);
       });
       cfg.appendChild(grid);
       var own = el('button', 'db-btn', 'Owner WhatsApp number'); own.type = 'button'; own.style.marginTop = '12px';
-      own.addEventListener('click', function(){ location.hash = '#/settings'; }); cfg.appendChild(own);
+      own.className = 'db-btn db-btn-ghost'; own.addEventListener('click', ownerOpen); cfg.appendChild(own);
       var pw = el('div', 'db-field'); pw.style.marginTop = '12px'; pw.appendChild(el('label', 'db-label', 'WhatsApp profile name (optional)'));
       var pn = el('input', 'db-input'); pn.maxLength = 40; pn.value = c.SET_PROFILE_NAME || ''; pw.appendChild(pn); cfg.appendChild(pw); inputs.SET_PROFILE_NAME = pn;
     }).catch(function(){ cfg.textContent = 'Could not load options.'; });

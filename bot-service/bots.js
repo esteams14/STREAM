@@ -343,6 +343,7 @@ export class BotOrchestrator {
         next[key] = s;
       }
     }
+    if (Object.keys(next).some((k) => k.startsWith("ANTI_") && next[k] !== bot.userConfig?.[k])) next.SETTINGS_AT = String(this.now());
     await this.store.update(bot.id, { userConfig: next });
     // Send changed options to the running server now; Heroku restarts it by itself.
     const changed = Object.fromEntries(Object.keys(next).filter((k) => k !== "SERVER_NAME" && next[k] !== bot.userConfig?.[k]).map((k) => [k, next[k]]));
@@ -350,6 +351,15 @@ export class BotOrchestrator {
     await this.#audit(bot, uid, "user", "server.settings", { keys: Object.keys(input || {}).filter((k) => k in USER_CONFIG_KEYS) });
     return { ok: true, config: this.#publicConfig(next), appliesOnRestart: false };
   }
+  /** Records the anti settings the running bot reports. Never touches Heroku, so nothing restarts. */
+  async syncState(uid, id, input) {
+    const bot = await this.getOwned(uid, id);
+    const next = { ...(bot.userConfig || {}) };
+    for (const k of ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_BUG", "ANTI_VV", "ANTI_BAN"]) if (typeof input?.[k] === "boolean") next[k] = String(input[k]);
+    if (Object.keys(next).some((k) => next[k] !== bot.userConfig?.[k])) await this.store.update(bot.id, { userConfig: next });
+    return { config: this.#publicConfig(next) };
+  }
+
   #publicConfig(cfg) {
     const out = {};
     for (const [k, t] of Object.entries(USER_CONFIG_KEYS)) if (cfg && cfg[k] != null) out[k] = t === "boolean" ? cfg[k] === "true" : cfg[k];

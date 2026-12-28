@@ -127,6 +127,14 @@ export function registerBotOwnerBridgeRoutes(app, {
     } catch (err) { res.status(err.status || 500).json({ error: err.message || "Could not rename the server." }); }
   });
 
+  // A server reporting its own settings. Its token is enough: it can only read and write this one server's switches.
+  app.post("/api/internal/bot-owner/state", write, async (req, res) => {
+    const { uid, token, botId, config: state } = req.body || {};
+    if (!uid || !botId || !safeEqualHex(String(token || ""), ownerTokenFor(config, String(uid), String(botId)))) return res.status(401).json({ error: "Invalid credentials." });
+    try { res.json(await botServiceFetch(`/internal/bots/${encodeURIComponent(botId)}/state`, { method: "POST", body: JSON.stringify({ uid, config: state }) })); }
+    catch (err) { res.status(err.status || 500).json({ error: "Could not sync settings." }); }
+  });
+
   const ACTIONS = new Set(["start", "stop", "restart", "delete"]);
   app.post("/api/internal/bot-owner/servers/:id/:action", write, auth, async (req, res) => {
     const action = String(req.params.action || "");

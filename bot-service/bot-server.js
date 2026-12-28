@@ -207,6 +207,11 @@ app.get("/internal/bots/:id/settings", async (req, res) => {
   try { res.json(await bots.getUserConfig(uidOf(req), req.params.id)); }
   catch (err) { fail(res, err, 404, "Server not found."); }
 });
+app.post("/internal/bots/:id/state", async (req, res) => {
+  try { res.json(await bots.syncState(req.body?.uid, req.params.id, req.body?.config)); }
+  catch (err) { fail(res, err, 400, "Could not sync settings."); }
+});
+
 app.post("/internal/bots/:id/settings", async (req, res) => {
   try {
     const { uid, config } = req.body || {}; // server names are system-assigned; a "label" is ignored on purpose

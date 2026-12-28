@@ -14,7 +14,7 @@ export class MassRedeploy {
   async action(name) {
     const open = this.job && ["running", "paused"].includes(this.job.state);
     if (name === "start") {
-      if (open || this.starting) throw Object.assign(new Error("A mass redeployment is already in progress."), { status: 409 });
+      if (open || this.starting || this.job?.items.some((i) => i.state === "deploying")) throw Object.assign(new Error("A mass redeployment is already in progress."), { status: 409 });
       this.starting = true;
       try {
         const items = (await this.store.listAll())
