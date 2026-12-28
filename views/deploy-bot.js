@@ -871,10 +871,9 @@ input{font-family:inherit}
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       cfg.appendChild(el('div', 'db-card-title', 'Protection'));
-      [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_BUG', 'Anti-Bug'], ['ANTI_VV', 'Anti-ViewOnce'], ['ANTI_BAN', 'Anti-Ban'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
+      [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_CALL', 'Anti-call (voice and video)'], ['ANTI_BUG', 'Anti-Bug'], ['ANTI_VV', 'Anti-ViewOnce'], ['ANTI_BAN', 'Anti-Ban'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox';
-        cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'ANTI_BAN' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row);
-        cb.addEventListener('change', function(){ inputs[o[0]] = cb; });
+        cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'ANTI_BAN' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       var em = { type: 'text', value: c.INCOGNITO_VV_EMOJI || '\u2764\uFE0F' };
       cfg.appendChild(el('div', 'db-label', 'Incognito VV reaction'));
@@ -893,7 +892,11 @@ input{font-family:inherit}
     save.addEventListener('click', function(){
       var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
       save.disabled = true;
-      api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(){ toast('Saved'); return loadServer(b.id, true); }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
+      api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(d){
+        var saved = (d && d.config) || {};
+        Object.keys(config).forEach(function(k){ if (saved[k] !== config[k]) throw new Error('Could not confirm that ' + k.replaceAll('_', ' ').toLowerCase() + ' was saved. Please try again.'); });
+        toast('Saved'); return loadServer(b.id, true);
+      }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
     });
     var danger = el('div', 'db-card'); danger.style.marginTop = '18px'; danger.style.borderColor = 'rgba(255,59,92,.4)';
     danger.appendChild(el('div', 'db-card-title', 'Delete server'));

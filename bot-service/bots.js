@@ -16,7 +16,7 @@ const COMMAND_TIMEOUT_MS = 12000;
 const DEPLOY_API_KEY_SETTING = "esTeamsApiKey";
 const PREPARED_TTL_MS = 10 * 60 * 1000;
 const ATTEST_MAX_AGE_MS = 2 * 60 * 1000;
-const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
+const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_CALL: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
 // Exactly one emoji: no letters, digits or other text.
 const isOneEmoji = (s) => [...new Intl.Segmenter().segment(s)].length === 1 && /^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+$/u.test(s);
 const LOG_CACHE_MS = 8 * 1000;
@@ -355,7 +355,12 @@ export class BotOrchestrator {
   async syncState(uid, id, input) {
     const bot = await this.getOwned(uid, id);
     const next = { ...(bot.userConfig || {}) };
-    for (const k of ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_BUG", "ANTI_VV", "ANTI_BAN"]) if (typeof input?.[k] === "boolean") next[k] = String(input[k]);
+    // Ignore reports from a process still running with the pre-save Heroku config. Otherwise its old values
+    // can race a website change and silently write the previous protection state back over the new setting.
+    const expectedAt = String(bot.userConfig?.SETTINGS_AT || "");
+    const reportedAt = String(input?.SETTINGS_AT || "");
+    if (expectedAt && reportedAt !== expectedAt) return { config: this.#publicConfig(next), ignored: true };
+    for (const k of ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_CALL", "ANTI_BUG", "ANTI_VV", "ANTI_BAN"]) if (typeof input?.[k] === "boolean") next[k] = String(input[k]);
     if (Object.keys(next).some((k) => next[k] !== bot.userConfig?.[k])) await this.store.update(bot.id, { userConfig: next });
     return { config: this.#publicConfig(next) };
   }

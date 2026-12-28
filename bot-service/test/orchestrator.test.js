@@ -113,3 +113,23 @@ test("user-facing activity titles are friendly and never expose internal detail"
   assert.equal(activityTitle("server.restart", {}, "admin"), "Server restarted (by an administrator)");
   assert.equal(activityTitle("source.upload"), null, "source administration is not shown to server owners");
 });
+
+test("website anti-call settings save to Heroku and stale bot reports cannot revert a newer website change", async () => {
+  const { orch, rows, clock } = setup({ bots: [{ id: "s-settings", userConfig: {} }] });
+  const pushed = [];
+  orch.heroku.setConfigVars = async (_app, vars) => pushed.push(vars);
+  const saved = await orch.updateUserConfig("u1", "s-settings", { ANTI_CALL: true, ANTI_DELETE: false });
+  assert.equal(saved.config.ANTI_CALL, true);
+  assert.equal(saved.config.ANTI_DELETE, false);
+  assert.equal(rows.get("s-settings").userConfig.SETTINGS_AT, String(clock.t));
+  assert.deepEqual(pushed.at(-1), { ANTI_CALL: "true", ANTI_DELETE: "false", SETTINGS_AT: String(clock.t) });
+
+  const stale = await orch.syncState("u1", "s-settings", { ANTI_CALL: false, ANTI_DELETE: true, SETTINGS_AT: "older" });
+  assert.equal(stale.ignored, true);
+  assert.equal(rows.get("s-settings").userConfig.ANTI_CALL, "true");
+  assert.equal(rows.get("s-settings").userConfig.ANTI_DELETE, "false");
+
+  await orch.syncState("u1", "s-settings", { ANTI_CALL: false, ANTI_DELETE: true, SETTINGS_AT: String(clock.t) });
+  assert.equal(rows.get("s-settings").userConfig.ANTI_CALL, "false");
+  assert.equal(rows.get("s-settings").userConfig.ANTI_DELETE, "true");
+});

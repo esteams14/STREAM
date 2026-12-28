@@ -43,3 +43,10 @@ test("admin page: category boxes replace the sidebar, every existing card is sti
   }
   for (const code of scripts(html)) assert.doesNotThrow(() => new vm.Script(code));
 });
+
+test("server settings expose anti-call and include protection controls in the verified save payload", () => {
+  const html = renderDeployBot({});
+  assert.match(html, /ANTI_CALL', 'Anti-call \(voice and video\)/);
+  assert.match(html, /cfg\.appendChild\(row\); inputs\[o\[0\]\] = cb/);
+  assert.match(html, /Could not confirm that .* was saved/);
+});
