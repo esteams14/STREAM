@@ -54,7 +54,7 @@ export function registerBotOwnerBridgeRoutes(app, {
 
   // Minimal, WhatsApp-friendly shape -- no internal Heroku app names or deployment ids go anywhere near a chat.
   const forChat = (bot) => ({
-    id: bot.id, name: bot.name || bot.phoneNumber || bot.id, status: bot.status, mode: bot.mode,
+    id: bot.id, name: bot.serverNo && bot.name && bot.name !== `Server ${bot.serverNo}` ? `${bot.name} (Server ${bot.serverNo})` : bot.name || bot.phoneNumber || bot.id, status: bot.status, mode: bot.mode,
     planLabel: bot.planLabel, phoneNumber: bot.phoneNumber || null,
     pairingCode: bot.pairingCode || null, pairingCodeAt: bot.pairingCodeAt || null, lastError: bot.lastError || null,
   });

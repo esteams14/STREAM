@@ -201,6 +201,7 @@ input{font-family:inherit}
   background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 .db-overlay.show{opacity:1;pointer-events:auto}
+.db-pencil{display:inline-flex;padding:7px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
 .db-sheet-overlay:not(.show){visibility:hidden}
 .db-sheet-overlay.show{visibility:visible}
 .db-overlay-card{
@@ -404,7 +405,7 @@ input{font-family:inherit}
   <div class="db-view" id="viewServer" hidden>
     <div class="db-card" style="margin-bottom:12px">
       <div class="db-bot-head" style="margin-bottom:0">
-        <div class="db-bot-name" id="srvName"></div>
+        <div class="db-bot-name" id="srvName"></div><span id="srvPencil"></span>
         <div class="db-status" id="srvStatus"></div>
       </div>
       <div class="db-bot-meta db-mono" id="srvId" style="margin:6px 0 0"></div>
@@ -587,7 +588,7 @@ input{font-family:inherit}
   function serverCard(b, target){
     var card = el('button', 'db-server'); card.type = 'button';
     var head = el('div', 'db-bot-head'); head.style.marginBottom = '0';
-    head.appendChild(el('span', 'db-slot-ico', String(b.serverNo || '#'))); head.appendChild(el('div', 'db-bot-name', b.label)); head.appendChild(statusBadge(b)); card.appendChild(head);
+    head.appendChild(el('span', 'db-slot-ico', String(b.serverNo || '#'))); head.appendChild(el('div', 'db-bot-name', b.label)); if (b.serverNo && b.label !== 'Server ' + b.serverNo) head.appendChild(el('span', 'db-hint', 'Server ' + b.serverNo)); head.appendChild(pencil(function(){ return b; })); head.appendChild(statusBadge(b)); card.appendChild(head);
     var meta = el('div', 'db-server-meta');
     function kv(k, v){ var s = el('span'); s.appendChild(document.createTextNode(k + ' ')); s.appendChild(el('b', null, v)); meta.appendChild(s); }
     kv('Number', maskNumber(b.phoneNumber)); kv('Plan', b.planLabel || 'Free');
@@ -597,6 +598,30 @@ input{font-family:inherit}
     if (ev) { var chip = el('div', 'db-exp db-exp-' + ev.level, ev.text); chip.dataset.expFor = b.id; card.appendChild(chip); }
     card.addEventListener('click', function(){ location.hash = (target || '#/server/') + b.id; });
     return card;
+  }
+  function pencil(get){
+    var p = el('button', 'db-pencil'); p.type = 'button'; p.setAttribute('aria-label', 'Rename server');
+    p.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    p.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); openRename(get()); });
+    return p;
+  }
+  function openRename(b){
+    var o = el('div', 'db-overlay'), c = el('div', 'db-overlay-card'); o.appendChild(c);
+    c.style.backdropFilter = c.style.webkitBackdropFilter = 'blur(22px) saturate(160%)';
+    c.appendChild(el('div', 'db-overlay-title', 'Rename server'));
+    c.appendChild(el('div', 'db-overlay-sub', 'Only the display name changes' + (b.serverNo ? '. This stays Server ' + b.serverNo + '.' : '.') + ' Leave empty for the default.'));
+    var i = el('input', 'db-input'); i.maxLength = 40; i.placeholder = 'e.g. John bot'; i.value = b.label === 'Server ' + b.serverNo ? '' : b.label; c.appendChild(i);
+    var row = el('div', 'db-overlay-actions'); row.style.marginTop = '16px'; c.appendChild(row);
+    var no = el('button', 'db-btn', 'Cancel'), yes = el('button', 'db-btn', 'Save'); no.type = yes.type = 'button'; row.appendChild(no); row.appendChild(yes);
+    function close(){ o.classList.remove('show'); setTimeout(function(){ o.remove(); }, 220); }
+    no.addEventListener('click', close);
+    o.addEventListener('click', function(e){ e.stopPropagation(); if (e.target === o) close(); });
+    yes.addEventListener('click', function(){
+      var name = i.value.trim(); yes.disabled = true;
+      api('POST', '/api/bots/' + b.id + '/settings', { config: { SERVER_NAME: name } }).then(function(){ toast('Saved'); close(); setTimeout(function(){ location.reload(); }, 400); })
+        .catch(function(e){ toast(e.message); yes.disabled = false; });
+    });
+    document.body.appendChild(o); requestAnimationFrame(function(){ o.classList.add('show'); i.focus(); });
   }
   function renderList(){
     var list = $('botsList'); list.innerHTML = '';
@@ -652,7 +677,8 @@ input{font-family:inherit}
   }
   function renderServer(quiet){
     var b = state.server;
-    $('srvName').textContent = b.label; $('srvId').textContent = 'Server ID ' + b.id;
+    $('srvName').textContent = b.label; $('srvId').textContent = (b.serverNo ? 'Server ' + b.serverNo + ' | ' : '') + 'Server ID ' + b.id;
+    $('srvPencil').textContent = ''; $('srvPencil').appendChild(pencil(function(){ return state.server; }));
     var s = $('srvStatus'); var m = modeOf(b); s.className = 'db-status db-status-' + m; s.textContent = STATUS_LABELS[m] || m;
     renderBanner(); renderTab(quiet);
   }
@@ -827,14 +853,12 @@ input{font-family:inherit}
   function settingsTab(card, b){
     card.appendChild(el('div', 'db-card-title', 'Settings'));
     var f = el('div'); card.appendChild(f);
-    f.appendChild(el('label', 'db-label', 'Server name (leave empty for the default)'));
-    var nm = el('input', 'db-input'); nm.maxLength = 40; f.appendChild(nm);
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
     f.appendChild(el('div', 'db-hint', 'Saving restarts the server to apply option changes.'));
     var inputs = {};
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
-      cfg.innerHTML = ''; var c = d.config || {}; nm.value = c.SERVER_NAME || ''; inputs.SERVER_NAME = nm;
+      cfg.innerHTML = ''; var c = d.config || {};
       [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
