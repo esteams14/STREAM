@@ -893,7 +893,10 @@ input{font-family:inherit}
         var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
         api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(d){
           var saved = (d && d.config) || {};
-          Object.keys(config).forEach(function(k){ if (saved[k] !== config[k]) throw new Error('Could not confirm that ' + k.replaceAll('_', ' ').toLowerCase() + ' was saved. Please try again.'); });
+          Object.keys(config).forEach(function(k){
+            var blankOptionalName = k === 'SET_PROFILE_NAME' && config[k] === '' && saved[k] == null;
+            if (!blankOptionalName && saved[k] !== config[k]) throw new Error('Could not confirm that ' + k.replaceAll('_', ' ').toLowerCase() + ' was saved. Please try again.');
+          });
           toast('Settings saved'); return loadServer(b.id, true);
         }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
       }

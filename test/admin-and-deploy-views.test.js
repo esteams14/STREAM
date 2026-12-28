@@ -50,5 +50,6 @@ test("server settings expose anti-call and include protection controls in the ve
   assert.match(html, /cfg\.appendChild\(row\); inputs\[o\[0\]\] = cb/);
   assert.match(html, /input\.addEventListener\(input\.type === 'checkbox' \? 'change' : 'input', scheduleSave\)/);
   assert.match(html, /setTimeout\(saveSettings, 350\)/);
+  assert.match(html, /k === 'SET_PROFILE_NAME' && config\[k\] === '' && saved\[k\] == null/);
   assert.match(html, /Could not confirm that .* was saved/);
 });
