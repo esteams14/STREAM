@@ -306,6 +306,13 @@ try {
   console.error("[startup] Heroku reconciliation failed (continuing without it):", err.message);
 }
 
+// Links older servers to their owners. Runs in the background so startup is not delayed; retried every 6 hours.
+const linkOwners = () => bots.backfillOwnerLinks()
+  .then((r) => { if (r.linked || r.failed) console.log(`[owner-link] ${r.linked} linked, ${r.failed} failed.`); })
+  .catch((err) => console.error("[owner-link] failed:", err.message));
+linkOwners();
+setInterval(linkOwners, 6 * 60 * 60 * 1000).unref();
+
 // The admin's saved GitHub repository lives in this same database. If it is ever empty but the operator has
 // BOT_SOURCE_REPO set in the environment (which survives a database replacement), reseed it automatically
 // instead of leaving every deployment broken until someone re-opens the admin panel.

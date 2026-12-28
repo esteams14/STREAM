@@ -834,6 +834,30 @@ export class BotOrchestrator {
    * missed one.
    */
   /**
+   * Servers deployed before owner linking have no OWNER_* config vars. Adds only those three, one server at a time,
+   * using the owner already on record. Nothing is redeployed or recreated (Heroku restarts the dyno by itself).
+   * Safe to repeat: a server that is already linked is not touched.
+   */
+  async backfillOwnerLinks({ delayMs = 5000 } = {}) {
+    let linked = 0, failed = 0;
+    for (const { id } of await this.store.listAll()) {
+      try {
+        const changed = await this.withLock(id, async () => {
+          const bot = await this.getAny(id);
+          if (!bot.appName || !bot.uid) return false;
+          const vars = await this.heroku.getConfigVars(bot.appName);
+          const want = { OWNER_UID: bot.uid, OWNER_TOKEN: ownerTokenFor(this.config, bot.uid, bot.id), OWNER_BOT_ID: bot.id };
+          if (Object.entries(want).every(([k, v]) => vars[k] === v)) return false;
+          await this.heroku.setConfigVars(bot.appName, want);
+          return true;
+        });
+        if (changed) { linked++; await new Promise((r) => setTimeout(r, delayMs)); }
+      } catch (err) { failed++; this.log.warn(`[owner-link] ${id}: ${err.message}`); }
+    }
+    return { linked, failed };
+  }
+
+  /**
    * The Postgres database is a cache of what is really running on Heroku, not the source of truth -- Heroku is.
    * If the database is ever replaced (a new instance, a migration, recovering from a lost host), every app
    * Heroku still runs for us is reconstructed from its own config vars (OWNER_UID, SESSION_ID -- baked in at
