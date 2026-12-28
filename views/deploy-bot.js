@@ -864,7 +864,7 @@ input{font-family:inherit}
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
     f.appendChild(el('div', 'db-hint', 'Saving restarts the server to apply option changes.'));
-    var inputs = {};
+    var inputs = {}, saveTimer = null;
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
       cfg.innerHTML = ''; var c = d.config || {};
       [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
@@ -888,16 +888,23 @@ input{font-family:inherit}
       own.className = 'db-btn db-btn-ghost'; own.addEventListener('click', ownerOpen); cfg.appendChild(own);
       var pw = el('div', 'db-field'); pw.style.marginTop = '12px'; pw.appendChild(el('label', 'db-label', 'WhatsApp profile name (optional)'));
       var pn = el('input', 'db-input'); pn.maxLength = 40; pn.value = c.SET_PROFILE_NAME || ''; pw.appendChild(pn); cfg.appendChild(pw); inputs.SET_PROFILE_NAME = pn;
+      function saveSettings(){
+        clearTimeout(saveTimer); save.disabled = true;
+        var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
+        api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(d){
+          var saved = (d && d.config) || {};
+          Object.keys(config).forEach(function(k){ if (saved[k] !== config[k]) throw new Error('Could not confirm that ' + k.replaceAll('_', ' ').toLowerCase() + ' was saved. Please try again.'); });
+          toast('Settings saved'); return loadServer(b.id, true);
+        }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
+      }
+      function scheduleSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveSettings, 350); }
+      Object.keys(inputs).forEach(function(k){
+        var input = inputs[k];
+        input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', scheduleSave);
+      });
+      Array.prototype.forEach.call(grid.children, function(button){ button.addEventListener('click', scheduleSave); });
+      save.addEventListener('click', saveSettings);
     }).catch(function(){ cfg.textContent = 'Could not load options.'; });
-    save.addEventListener('click', function(){
-      var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
-      save.disabled = true;
-      api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(d){
-        var saved = (d && d.config) || {};
-        Object.keys(config).forEach(function(k){ if (saved[k] !== config[k]) throw new Error('Could not confirm that ' + k.replaceAll('_', ' ').toLowerCase() + ' was saved. Please try again.'); });
-        toast('Saved'); return loadServer(b.id, true);
-      }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
-    });
     var danger = el('div', 'db-card'); danger.style.marginTop = '18px'; danger.style.borderColor = 'rgba(255,59,92,.4)';
     danger.appendChild(el('div', 'db-card-title', 'Delete server'));
     danger.appendChild(el('div', 'db-card-sub', 'Stops the bot and permanently removes it and its saved WhatsApp session.'));

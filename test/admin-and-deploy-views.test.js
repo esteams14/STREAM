@@ -48,5 +48,7 @@ test("server settings expose anti-call and include protection controls in the ve
   const html = renderDeployBot({});
   assert.match(html, /ANTI_CALL', 'Anti-call \(voice and video\)/);
   assert.match(html, /cfg\.appendChild\(row\); inputs\[o\[0\]\] = cb/);
+  assert.match(html, /input\.addEventListener\(input\.type === 'checkbox' \? 'change' : 'input', scheduleSave\)/);
+  assert.match(html, /setTimeout\(saveSettings, 350\)/);
   assert.match(html, /Could not confirm that .* was saved/);
 });

@@ -123,6 +123,7 @@ test("website anti-call settings save to Heroku and stale bot reports cannot rev
   assert.equal(saved.config.ANTI_DELETE, false);
   assert.equal(rows.get("s-settings").userConfig.SETTINGS_AT, String(clock.t));
   assert.deepEqual(pushed.at(-1), { ANTI_CALL: "true", ANTI_DELETE: "false", SETTINGS_AT: String(clock.t) });
+  assert.deepEqual(await orch.getUserConfig("u1", "s-settings"), { config: { ANTI_CALL: true, ANTI_DELETE: false } });
 
   const stale = await orch.syncState("u1", "s-settings", { ANTI_CALL: false, ANTI_DELETE: true, SETTINGS_AT: "older" });
   assert.equal(stale.ignored, true);
