@@ -16,7 +16,9 @@ const COMMAND_TIMEOUT_MS = 12000;
 const DEPLOY_API_KEY_SETTING = "esTeamsApiKey";
 const PREPARED_TTL_MS = 10 * 60 * 1000;
 const ATTEST_MAX_AGE_MS = 2 * 60 * 1000;
-const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string" });
+const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", INCOGNITO_VV_EMOJI: "emoji" });
+// Exactly one emoji: no letters, digits or other text.
+const isOneEmoji = (s) => [...new Intl.Segmenter().segment(s)].length === 1 && /^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+$/u.test(s);
 const LOG_CACHE_MS = 8 * 1000;
 
 const userError = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -334,6 +336,7 @@ export class BotOrchestrator {
       const v = input[key];
       if (v === null || v === "") { delete next[key]; continue; }
       if (type === "boolean") { if (typeof v !== "boolean") throw userError(`${key} must be on or off.`); next[key] = v ? "true" : "false"; }
+      else if (type === "emoji") { if (!isOneEmoji(String(v))) throw userError("Choose a single emoji."); next[key] = String(v); }
       else {
         const s = String(v).replace(/[\u0000-\u001f\u007f]/g, "").trim();
         if (!s || s.length > 40) throw userError("Profile name must be 1-40 characters.");
@@ -341,8 +344,11 @@ export class BotOrchestrator {
       }
     }
     await this.store.update(bot.id, { userConfig: next });
+    // Send changed options to the running server now; Heroku restarts it by itself.
+    const changed = Object.fromEntries(Object.keys(next).filter((k) => next[k] !== bot.userConfig?.[k]).map((k) => [k, next[k]]));
+    if (bot.appName && Object.keys(changed).length) await this.heroku.setConfigVars(bot.appName, changed);
     await this.#audit(bot, uid, "user", "server.settings", { keys: Object.keys(input || {}).filter((k) => k in USER_CONFIG_KEYS) });
-    return { ok: true, config: this.#publicConfig(next), appliesOnRestart: true };
+    return { ok: true, config: this.#publicConfig(next), appliesOnRestart: false };
   }
   #publicConfig(cfg) {
     const out = {};

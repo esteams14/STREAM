@@ -461,7 +461,7 @@ input{font-family:inherit}
   </div>
 </div>
 
-<button type="button" class="db-settings-fab" id="ownerFab" aria-label="Settings">
+<button type="button" class="db-settings-fab" id="ownerFab" style="display:none" aria-label="Settings">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.08a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.08a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
 </button>
 <div class="db-overlay db-sheet-overlay" id="ownerOverlay">
@@ -830,13 +830,30 @@ input{font-family:inherit}
     f.appendChild(el('div', 'db-hint', b.label + ' is named automatically and cannot be renamed.'));
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
-    f.appendChild(el('div', 'db-hint', 'Option changes apply the next time the server restarts.'));
+    f.appendChild(el('div', 'db-hint', 'Saving restarts the server to apply option changes.'));
     var inputs = {};
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
       cfg.innerHTML = ''; var c = d.config || {};
       [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
+      cfg.appendChild(el('div', 'db-card-title', 'Protection'));
+      [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_BUG', 'Anti-Bug'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
+        var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox';
+        cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row);
+        cb.addEventListener('change', function(){ inputs[o[0]] = cb; });
+      });
+      var em = { type: 'text', value: c.INCOGNITO_VV_EMOJI || '\u2764\uFE0F' };
+      cfg.appendChild(el('div', 'db-label', 'Incognito VV reaction'));
+      var grid = el('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+      ['\u2764\uFE0F','🔥','😍','👀','😂','👍','🎉','💯','✨','😎','🙏','👏','🤩','💜','💙','🌚'].forEach(function(e){
+        var bt = el('button', 'db-btn', e); bt.type = 'button'; bt.style.cssText = 'width:auto;margin:0;padding:8px 12px'; bt.style.opacity = e === em.value ? '1' : '.45';
+        bt.addEventListener('click', function(){ em.value = e; inputs.INCOGNITO_VV_EMOJI = em; Array.prototype.forEach.call(grid.children, function(x){ x.style.opacity = x === bt ? '1' : '.45'; }); });
+        grid.appendChild(bt);
+      });
+      cfg.appendChild(grid);
+      var own = el('button', 'db-btn', 'Owner WhatsApp number'); own.type = 'button'; own.style.marginTop = '12px';
+      own.addEventListener('click', function(){ location.hash = '#/settings'; }); cfg.appendChild(own);
       var pw = el('div', 'db-field'); pw.style.marginTop = '12px'; pw.appendChild(el('label', 'db-label', 'WhatsApp profile name (optional)'));
       var pn = el('input', 'db-input'); pn.maxLength = 40; pn.value = c.SET_PROFILE_NAME || ''; pw.appendChild(pn); cfg.appendChild(pw); inputs.SET_PROFILE_NAME = pn;
     }).catch(function(){ cfg.textContent = 'Could not load options.'; });
