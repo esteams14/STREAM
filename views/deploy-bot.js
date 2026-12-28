@@ -197,7 +197,7 @@ input{font-family:inherit}
 .db-bot-actions button{flex:1;padding:8px;font-size:.78rem;border-radius:8px}
 
 .db-overlay{
-  position:fixed;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;padding:20px;
+  position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;
   background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 .db-overlay.show{opacity:1;pointer-events:auto}
@@ -905,7 +905,6 @@ input{font-family:inherit}
   function syncOverlays(){
     $('serversOverlay').classList.toggle('show', state.overlay === 'servers');
     $('deployOverlay').classList.toggle('show', state.overlay === 'deploy');
-    $('ownerOverlay').classList.toggle('show', state.overlay === 'settings');
     document.body.style.overflow = state.overlay ? 'hidden' : '';
   }
   function closeSheets(){ location.hash = '#/'; }
@@ -917,7 +916,7 @@ input{font-family:inherit}
     else if (parts[1] === 'deploy') {
       state.overlay = 'deploy';
       state.deployId = parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? parts[2] : null;
-    } else if (parts[1] === 'settings') { state.overlay = 'settings'; state.deployId = null; loadOwnerNumber(); }
+    }
     else { state.overlay = null; state.deployId = null; }
     syncOverlays();
     if (state.overlay === 'deploy') { if (state.deployId) renderDeployConfig(); else renderDeployList(); }
@@ -1044,7 +1043,7 @@ input{font-family:inherit}
   $('navDeploy').addEventListener('click', function(){ location.hash = '#/deploy'; });
   $('serversClose').addEventListener('click', closeSheets);
   $('deployClose').addEventListener('click', closeSheets);
-  ['serversOverlay', 'deployOverlay', 'ownerOverlay'].forEach(function(id){ $(id).addEventListener('click', function(e){ if (e.target === $(id)) closeSheets(); }); });
+  ['serversOverlay', 'deployOverlay'].forEach(function(id){ $(id).addEventListener('click', function(e){ if (e.target === $(id)) closeSheets(); }); });
   $('serversSeg').addEventListener('click', function(e){ var t = e.target.closest('button'); if (t) setSeg(t.dataset.seg); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && state.overlay && !$('confirmOverlay').classList.contains('show')) closeSheets(); });
 
@@ -1093,11 +1092,13 @@ input{font-family:inherit}
       .then(function(d){ $('ownerNumber').value = d.phoneNumber || ''; status.textContent = ''; save.disabled = false; })
       .catch(function(x){ status.textContent = x.message || 'Could not load your number.'; });
   }
-  $('ownerFab').addEventListener('click', function(){
-    if (location.hash !== '#/settings') history.pushState(null, '', '#/settings');
-    applyOverlay(['#', 'settings']);
-  });
-  $('ownerClose').addEventListener('click', function(){ closeSheets(); });
+  // Opened and closed directly, not through the #/ routes, so nothing else on the page can close it by accident.
+  function ownerOpen(){ $('ownerOverlay').classList.add('show'); document.body.style.overflow = 'hidden'; loadOwnerNumber(); }
+  function ownerClose(){ $('ownerOverlay').classList.remove('show'); document.body.style.overflow = state.overlay ? 'hidden' : ''; }
+  $('ownerFab').addEventListener('click', ownerOpen);
+  $('ownerClose').addEventListener('click', ownerClose);
+  $('ownerOverlay').addEventListener('click', function(e){ if (e.target === $('ownerOverlay')) ownerClose(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && $('ownerOverlay').classList.contains('show')) ownerClose(); });
   $('ownerNumberSave').addEventListener('click', function(){
     var status = $('ownerStatus'), save = $('ownerNumberSave');
     save.disabled = true; status.textContent = 'Saving…';

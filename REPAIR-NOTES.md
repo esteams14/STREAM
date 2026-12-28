@@ -15,4 +15,4 @@ New Firestore collection: botOwners/{uid}; keep client access to it closed. Shar
 ## Admin daily coins and settings button
 @admin (username "admin" on an admin email) gets 25 coins once per UTC day, automatically, in addition to the manual daily claim.
 Checked every 10 minutes while the website is running; a day the server was down the whole time is not back-paid.
-Ledger type: admin_daily_grant. Settings button sits above the bottom bar and opens at /deploy-bot#/settings.
+Ledger type: admin_daily_grant. Settings button sits above the bottom bar and opens directly (no URL change).
