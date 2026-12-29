@@ -3360,6 +3360,10 @@ function notifRender(list){
       achBtn.addEventListener('click', () => { window.location.href = '/achievements'; });
       top.appendChild(achBtn);
     }
+    if (n.type === 'otp_security' && n.meta && typeof n.meta.link === 'string' && n.meta.link.indexOf('/admin?') === 0) {
+      const otpBtn = document.createElement('button'); otpBtn.type = 'button'; otpBtn.className = 'notif-view-post-btn'; otpBtn.textContent = 'View';
+      otpBtn.addEventListener('click', () => { window.location.href = n.meta.link; }); top.appendChild(otpBtn);
+    }
     if ((n.type === 'business_airtime_eligible' || n.type === 'business_airtime_registered') && n.meta && n.meta.action === 'business_airtime') { const airtimeBtn=document.createElement('button'); airtimeBtn.type='button'; airtimeBtn.className='notif-view-post-btn'; airtimeBtn.textContent='View'; airtimeBtn.dataset.airtimeView='1'; top.appendChild(airtimeBtn); }
     if (n.type === 'follow' && n.meta && n.meta.followerUid) {
       const btn = document.createElement('button');
