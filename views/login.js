@@ -955,13 +955,19 @@ function promptSignupVerification(email){
     }
     async function onResend(){
       resendBtn.disabled = true;
-      const original = resendBtn.textContent;
+      const original = 'Resend code';
       resendBtn.textContent = 'Sending…';
+      errorBox.classList.remove('show');
       try {
         await postJSON('/api/resend-code', { email, purpose: 'signup' });
-        errorBox.classList.remove('show');
+        signupVerifyDigits.forEach(d => d.value = '');
+        signupVerifyDigits[0].focus();
+        resendBtn.textContent = 'Code sent. Check your email';
+        await new Promise((done) => setTimeout(done, 4000));
       } catch (err) {
-        errorBox.textContent = err.message;
+        // A dropped or very slow connection (often after switching apps) does not tell us whether the email left.
+        const noAnswer = err.name === 'TypeError' || err.message.indexOf('did not respond') !== -1;
+        errorBox.textContent = noAnswer ? 'The connection dropped before we could confirm the new code. Check your email and spam folder, or tap Resend code again in a minute.' : err.message;
         errorBox.classList.add('show');
       }
       resendBtn.disabled = false;

@@ -110,10 +110,20 @@ async function reserveOtpCooldown(uid, purpose, now = Date.now()) {
     const snap = await tx.get(ref);
     const nextAllowedAt = Number(snap.data()?.nextAllowedAt || 0);
     if (snap.exists && nextAllowedAt > now) {
-      throw Object.assign(new Error("Please wait before requesting another code."), { status: 429, code: "OTP_RESEND_COOLDOWN", retryAfterMs: nextAllowedAt - now });
+      throw Object.assign(new Error("Please wait before requesting another code."), { status: 429, code: "OTP_RESEND_COOLDOWN", retryAfterMs: nextAllowedAt - now, userFacing: `A code was requested moments ago. Check your email, or try again in ${Math.ceil((nextAllowedAt - now) / 1000)}s.` });
     }
     tx.set(ref, { nextAllowedAt: now + CODE_RESEND_COOLDOWN_MS, updatedAt: now });
   });
+}
+
+// A code that never left the server must not leave the person waiting out the resend cooldown.
+async function deliverOtp(uid, purpose, send) {
+  try {
+    return await send();
+  } catch (err) {
+    await db.collection("verification_code_cooldowns").doc(otpCooldownId(uid, purpose)).delete().catch(() => {});
+    throw err;
+  }
 }
 
 async function issueCode(uid, contact, purpose, channel = "email") {
@@ -129,15 +139,14 @@ async function issueCode(uid, contact, purpose, channel = "email") {
     email: channel === "email" ? contact : null,
     expiresAt,
   });
-  if (channel === "telegram") return sendTelegramCode(contact, code, purpose);
-  return sendVerificationCode(contact, code, purpose);
+  return deliverOtp(uid, purpose, () => (channel === "telegram" ? sendTelegramCode(contact, code, purpose) : sendVerificationCode(contact, code, purpose)));
 }
 
 async function sendTelegramCode(telegramId, code, purpose) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
     const err = new Error("Telegram sign-in isn't configured.");
-    err.userFacing = true;
+    err.userFacing = err.message;
     throw err;
   }
   const actions = { delete_account: "delete your account" };
@@ -152,7 +161,7 @@ async function sendTelegramCode(telegramId, code, purpose) {
   const data = res ? await res.json().catch(() => null) : null;
   if (!data || !data.ok) {
     const err = new Error("Could not send the code via Telegram. Make sure you've started a chat with our bot, then try again.");
-    err.userFacing = true;
+    err.userFacing = err.message;
     throw err;
   }
   return { provider: "telegram" };
@@ -352,7 +361,7 @@ async function issuePendingSignup({ firstName, lastName, email, username, passwo
   const issuedAt = Date.now();
   const expiresAt = issuedAt + CODE_TTL_MS;
   await db.collection("pending_signups").doc(email).set({ firstName, lastName, email, username, password, referredByCode: referredByCode || null, codeHash: otpDigest(email, "signup", code), attempts: 0, issuedAt, nextResendAt: issuedAt + CODE_RESEND_COOLDOWN_MS, expiresAt });
-  await sendVerificationCode(email, code, "signup");
+  await deliverOtp(email, "signup", () => sendVerificationCode(email, code, "signup"));
 }
 
 async function resendPendingSignupCode(email) {
@@ -366,7 +375,7 @@ async function resendPendingSignupCode(email) {
   const issuedAt = Date.now();
   const expiresAt = issuedAt + CODE_TTL_MS;
   await ref.set({ ...safeData, codeHash: otpDigest(email, "signup", code), attempts: 0, issuedAt, nextResendAt: issuedAt + CODE_RESEND_COOLDOWN_MS, expiresAt });
-  await sendVerificationCode(email, code, "signup");
+  await deliverOtp(email, "signup", () => sendVerificationCode(email, code, "signup"));
 }
 
 async function checkPendingSignupCode(email, code) {
@@ -378,12 +387,10 @@ async function checkPendingSignupCode(email, code) {
     if (!snap.exists) return;
     const data = snap.data();
     if (Number(data.expiresAt || 0) <= now) {
-      tx.delete(ref);
       result = { ok: false, reason: "expired" };
       return;
     }
     if (Number(data.attempts || 0) >= CODE_MAX_ATTEMPTS) {
-      tx.delete(ref);
       result = { ok: false, reason: "locked" };
       return;
     }
@@ -393,8 +400,7 @@ async function checkPendingSignupCode(email, code) {
     const matches = !!providedHash && /^[a-f0-9]{64}$/.test(storedHash) && crypto.timingSafeEqual(Buffer.from(providedHash, "hex"), Buffer.from(storedHash, "hex"));
     if (!matches) {
       const attempts = Number(data.attempts || 0) + 1;
-      if (attempts >= CODE_MAX_ATTEMPTS) tx.delete(ref);
-      else tx.update(ref, { attempts });
+      tx.update(ref, attempts >= CODE_MAX_ATTEMPTS ? { attempts, codeHash: "" } : { attempts });
       result = { ok: false, reason: attempts >= CODE_MAX_ATTEMPTS ? "locked" : "mismatch" };
       return;
     }

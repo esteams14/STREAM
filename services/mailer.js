@@ -19,6 +19,7 @@ const transporter = nodemailer.createTransport({
     pass: process.env.GMAIL_APP_PASSWORD,
   },
   tls: { minVersion: SMTP_MIN_TLS },
+  dnsTimeout: 8000,
   connectionTimeout: 8000,
   greetingTimeout: 8000,
   socketTimeout: 8000,
@@ -44,8 +45,10 @@ function emailDeliveryError(smtpErr) {
 async function sendMailWithFallback(mailOptions) {
   const configError = emailConfigurationError();
   if (configError) throw configError;
+  const startedAt = Date.now();
   try {
     await transporter.sendMail(mailOptions);
+    if (Date.now() - startedAt > 5000) console.warn("[mailer] slow SMTP send", { ms: Date.now() - startedAt });
     return { provider: SMTP_HOST === "smtp.gmail.com" ? "gmail" : "smtp" };
   } catch (smtpErr) {
     console.error("[mailer] SMTP send failed", {

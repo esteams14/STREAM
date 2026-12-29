@@ -625,6 +625,9 @@ app.get(/^\/ES(?:%20| )TEAMS(?:%20| )TV\.apk$/i, (req, res, next) => {
 app.use(canonicalPath);
 
 const signupLimiter = new DurableRateLimiter(8, 15 * 60 * 1000, undefined, undefined, { bucket: "signup", getDb: () => db }).middleware();
+// Resending and checking a code have their own counts, so that wrong codes cannot use up the resends (and the other way round).
+const otpResendLimiter = new DurableRateLimiter(8, 15 * 60 * 1000, undefined, "Too many code requests. Please try again in 15 minutes.", { bucket: "otp-resend", getDb: () => db }).middleware();
+const otpVerifyLimiter = new DurableRateLimiter(12, 15 * 60 * 1000, undefined, "Too many verification attempts. Please try again in 15 minutes.", { bucket: "otp-verify", getDb: () => db }).middleware();
 const passwordLoginLimiter = new DurableRateLimiter(10, 15 * 60 * 1000, undefined, undefined, { bucket: "login", getDb: () => db }).middleware();
 const authExchangeLimiter = new DurableRateLimiter(15, 15 * 60 * 1000, undefined, undefined, { bucket: "authexchange", getDb: () => db }).middleware();
 const twoFactorLoginLimiter = new DurableRateLimiter(10, 15 * 60 * 1000, undefined, undefined, { bucket: "twofactor", getDb: () => db }).middleware();
@@ -3661,7 +3664,7 @@ app.post("/api/signup", requireSiteOrigin, signupLimiter, async (req, res) => {
   }
 });
 
-app.post("/api/resend-code", signupLimiter, async (req, res) => {
+app.post("/api/resend-code", otpResendLimiter, async (req, res) => {
   try {
     const { uid, email, identifier } = req.body || {};
     const purpose = String(req.body?.purpose || "signup");
@@ -3778,7 +3781,7 @@ app.post("/api/otp-verification-link/consume", requireSiteOrigin, async (req, re
   }
 });
 
-app.post("/api/verify-email", signupLimiter, async (req, res) => {
+app.post("/api/verify-email", otpVerifyLimiter, async (req, res) => {
   try {
     const { uid, email, code } = req.body || {};
     const purpose = String(req.body?.purpose || "signup");
