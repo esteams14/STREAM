@@ -202,6 +202,7 @@ test("plan limits: Free 1, Premium 5, Business Premium 15, admins unlimited; one
     await assert.rejects(() => ctx.orch.deployBot("b1", { phoneNumber: "2348000299999" }, { plan: "business" }), /plan allows 15 servers/);
     for (let i = 0; i < 3; i++) await ctx.orch.deployBot("admin", { phoneNumber: `23480003000${i}` }, { isAdmin: true });
     await assert.rejects(() => ctx.orch.deployBot("u9", { phoneNumber: "12" }), /valid phone number/);
+    await assert.rejects(() => ctx.orch.deployBot("u9", { phoneNumber: "07075515743" }), /valid phone number/);
     // A deleted server frees its slot
     const [mine] = await ctx.store.listForUid("u1");
     await ctx.orch.deleteBot("u1", mine.id);
