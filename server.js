@@ -62,8 +62,6 @@ import { devApiRouter } from "./routes/dev-api.js";
 import { renderDeployBot } from "./views/deploy-bot.js";
 import { registerServerClaimRoutes } from "./services/server-claims.js";
 import { registerBotOwnerBridgeRoutes } from "./routes/bot-owner-bridge.js";
-import { createOtpLock } from "./services/otp-lock.js";
-import { registerOtpLockRoutes } from "./routes/otp-lock.js";
 import { registerGitHubWebhookRoutes } from "./routes/github-webhook.js";
 import { loadConfig as loadBotServiceConfig } from "./bot-service/config.js";
 import { renderChannelReact } from "./views/channel-react.js";
@@ -3273,15 +3271,7 @@ app.get("/tools/ocr-tool", scrapeGate, (req, res) => {
   res.send(cachedToolsOcrToolHtml);
 });
 
-const listBotServers = async (uid) => (await botServiceFetch(`/internal/bots?${new URLSearchParams({ uid })}`)).bots || [];
-const otpLock = createOtpLock({ db, getAdminUid, getUserProfile, addNotificationOnce, sendPushToUid, listServers: listBotServers });
-registerOtpLockRoutes(app, {
-  otpLock, db, requireAuth, requireAdmin, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail,
-  listServers: listBotServers, config: loadBotServiceConfig(process.env),
-});
-
 registerBotHostingRoutes(app, {
-  otpGuard: otpLock.guard,
   requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile, db,
   isAdminEmail, isBusinessActive: businessIsActive, isVerificationActive, verifyCaptcha, createChallenge,
   altchaKey: ALTCHA_HMAC_KEY, internalKey: INTERNAL_API_KEY, sendBotServerEmail, siteOrigin,
@@ -3294,7 +3284,6 @@ registerServerClaimRoutes(app, {
 
 // Lets a deployed WhatsApp bot manage only its own owner's servers -- see routes/bot-owner-bridge.js for the auth model.
 registerBotOwnerBridgeRoutes(app, {
-  otpGuard: otpLock.guard,
   db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail,
   isVerificationActive, isBusinessActive: businessIsActive, config: loadBotServiceConfig(process.env),
 });

@@ -39,7 +39,7 @@ export function registerBotHostingRoutes(app, deps) {
   const {
     requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile, db,
     isAdminEmail, isBusinessActive, isVerificationActive, verifyCaptcha, createChallenge, altchaKey, internalKey,
-    sendBotServerEmail = null, siteOrigin = () => "", otpGuard = async () => {},
+    sendBotServerEmail = null, siteOrigin = () => "",
   } = deps;
   const BOT_SERVICE_URL = deps.botServiceUrl ?? process.env.BOT_SERVICE_URL;
   const lim = (n, ms, key = (req) => req.uid) => new SimpleRateLimiter(n, ms, key).middleware();
@@ -74,7 +74,6 @@ export function registerBotHostingRoutes(app, deps) {
     try {
       // The plan is resolved here from the account record. Anything the browser sends as "plan" is ignored.
       const { phoneNumber } = req.body || {};
-      await otpGuard({ uid: req.uid, number: phoneNumber, action: "website deploy", isAdmin: isAdminReq(req) });
       res.json(await botServiceFetch("/internal/bots/deploy", { method: "POST", body: JSON.stringify({ uid: req.uid, phoneNumber, plan: planOf(req), isAdmin: isAdminReq(req) }) }));
     } catch (err) { send(res, err, "Could not create the server."); }
   });
@@ -82,7 +81,6 @@ export function registerBotHostingRoutes(app, deps) {
   // Deployment step: put a WhatsApp bot on one of the user's own (purchased) servers. The server decides the name; the browser only sends a number.
   app.post("/api/bots/:id/deploy", requireAuth, requireSiteOrigin, L.deployNumber, withId(async (req, res, id) => {
     const { phoneNumber } = req.body || {};
-    await otpGuard({ uid: req.uid, botId: id, number: phoneNumber, action: "website pair", isAdmin: isAdminReq(req) });
     res.json(await botServiceFetch(`/internal/bots/${id}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.uid, phoneNumber, isAdmin: isAdminReq(req) }) }));
   }));
 
@@ -103,7 +101,6 @@ export function registerBotHostingRoutes(app, deps) {
 
   for (const action of ["stop", "start", "restart", "redeploy", "repair", "unlink"]) {
     app.post(`/api/bots/:id/${action}`, requireAuth, requireSiteOrigin, L.action, withId(async (req, res, id) => {
-      if (["start", "restart", "redeploy", "repair"].includes(action)) await otpGuard({ uid: req.uid, botId: id, action: `website ${action}`, isAdmin: isAdminReq(req) });
       res.json(await botServiceFetch(`/internal/bots/${id}/${action}`, { method: "POST", body: JSON.stringify({ uid: req.uid }) }));
     }));
   }

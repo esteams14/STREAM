@@ -14,7 +14,7 @@ function safeEqualHex(a, b) {
 }
 
 export function registerBotOwnerBridgeRoutes(app, {
-  db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail, isVerificationActive, isBusinessActive, config, otpGuard = async () => {},
+  db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail, isVerificationActive, isBusinessActive, config,
 }) {
   // Keyed by the owner's uid (not just IP): many different users' bots legitimately share one hosting
   // provider's outbound IPs, and keying by IP alone would let one busy bot rate-limit everyone else's.
@@ -103,7 +103,6 @@ export function registerBotOwnerBridgeRoutes(app, {
   // handling, same everything -- this never re-implements redeploy, only triggers the proven path.
   app.post("/api/internal/bot-owner/servers/:id/update", write, auth, async (req, res) => {
     try {
-      await otpGuard({ uid: req.ownerUid, botId: req.params.id, action: ".botupdate" });
       const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/redeploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
       res.json({ ok: true, ...data });
     } catch (err) {
@@ -116,7 +115,6 @@ export function registerBotOwnerBridgeRoutes(app, {
   app.post("/api/internal/bot-owner/servers/:id/deploy", write, auth, async (req, res) => {
     try {
       const { isAdmin } = await ownerContext(req.ownerUid);
-      await otpGuard({ uid: req.ownerUid, botId: req.params.id, number: String(req.body?.phoneNumber || ""), action: ".pair", isAdmin });
       const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid, phoneNumber: String(req.body?.phoneNumber || ""), isAdmin }) });
       res.json({ ok: true, ...data });
     } catch (err) { res.status(err.status || 500).json({ error: err.message || "Could not deploy on that server." }); }
@@ -142,7 +140,6 @@ export function registerBotOwnerBridgeRoutes(app, {
     const action = String(req.params.action || "");
     if (!ACTIONS.has(action)) return res.status(404).json({ error: "Unknown action." });
     try {
-      if (action === "start" || action === "restart") await otpGuard({ uid: req.ownerUid, botId: req.params.id, action: `.serverdo ${action}` });
       const path = action === "delete" ? `/internal/bots/${encodeURIComponent(req.params.id)}` : `/internal/bots/${encodeURIComponent(req.params.id)}/${action}`;
       const data = await botServiceFetch(`${path}?${new URLSearchParams({ uid: req.ownerUid })}`, action === "delete" ? { method: "DELETE" } : { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
       res.json({ ok: true, ...data });

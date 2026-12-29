@@ -13,7 +13,6 @@ ${siteHeadFor("admin")}
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 <script nonce="__CSP_NONCE__" src="/admin-ads.js" defer></script>
 <script nonce="__CSP_NONCE__" type="module" src="/admin-achievements.js"></script>
-<script nonce="__CSP_NONCE__" src="/admin-otp-lock.js" defer></script>
 <title>ES TEAMS TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -874,28 +873,6 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
     </div>
   </div>
 
-  <div class="ad-card open accent-blue" id="otpLockCard">
-    <div class="ad-card-header" style="cursor:default">
-      <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
-      <div class="ad-card-header-title">OTP LOCK PROTECTION</div>
-    </div>
-    <div class="ad-card-body" style="max-height:none">
-      <div class="ad-card-body-inner">
-        <div style="font-size:.76rem;color:var(--muted);line-height:1.5;margin-bottom:10px">Protected numbers cannot be paired or linked through ES Teams by anyone but an administrator.</div>
-        <input type="tel" class="cn-input" id="otpNumber" placeholder="WhatsApp number with country code" autocomplete="off">
-        <button type="button" class="cn-refund" id="otpAddBtn" style="width:100%;padding:12px;border-radius:12px;margin-top:8px">ADD NUMBER</button>
-        <div class="cn-h" style="margin-top:18px">Protected Numbers</div>
-        <div id="otpList"><div class="ad-empty">Loading</div></div>
-        <div class="cn-h" style="margin-top:18px">Security Activity</div>
-        <div id="otpStats" style="font-size:.74rem;color:var(--muted);margin-bottom:8px"></div>
-        <button type="button" class="cn-link" id="otpRefresh">Refresh</button>
-        <div id="otpEvents"></div>
-        <div class="cn-h" style="margin-top:18px">User Entries</div>
-        <div id="otpUserList"></div>
-      </div>
-    </div>
-  </div>
-
   <div class="ad-card open accent-blue" id="coinsCard">
     <div class="ad-card-header" style="cursor:default">
       <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M8.5 9.5a2 2 0 013-1.7M15.5 14.5a2 2 0 01-3 1.7"/></svg>
@@ -1418,7 +1395,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
     { id:'coins',      title:'Coins & Rewards',   sub:'Coin balances, bonus codes and giveaways',                 color:'#F5C518', cards:['coinsCard','fakeCoinsCard','bonusCard','giveawayCard'] },
     { id:'payments',   title:'Payments & Codes',  sub:'Plan codes, withdrawals and crypto deposits',              color:'#12C48B', cards:['tpCodeCard','movieApiCodeCard','withdrawalsCard','cryptoDepositsCard'] },
     { id:'business',   title:'Business',          sub:'Business verification and Business Premium users',         color:'#a98bff', cards:['businessCard','businessPremiumUsers'] },
-    { id:'moderation', title:'Users & Moderation',sub:'Accounts, bans, verification, reviews, face IDs, devices', color:'#FF3B5C', cards:['usersCard','otpLockCard','bannedCard','verifyCard','promoReviewsCard','faceIdsCard','deviceBansCard'] },
+    { id:'moderation', title:'Users & Moderation',sub:'Accounts, bans, verification, reviews, face IDs, devices', color:'#FF3B5C', cards:['usersCard','bannedCard','verifyCard','promoReviewsCard','faceIdsCard','deviceBansCard'] },
     { id:'channels',   title:'Channels & Ads',    sub:'Channel reactions, channel service and advertising',       color:'#ff5cb8', cards:['crlogCard','csCard','adsCard'] },
     { id:'bots',       title:'Bot Deployments',   sub:'Servers, bot source, deployment and database storage',     color:'#7c5cff', cards:['botsCard','srcCard','storageCard','dbUsageCard'] }
   ];
@@ -1673,14 +1650,6 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
       <div class="ad-analytics-sec-title">Top Pages</div>
       <div id="analyticsTopPages"></div>
     </div>
-  </div>
-</div>
-
-<div class="ad-overlay" id="otpEventOverlay" role="dialog" aria-modal="true">
-  <div class="ad-modal ad-modal-wide">
-    <div class="ad-modal-title" id="otpEventTitle"></div>
-    <div id="otpEventBody" style="max-height:55vh;overflow:auto"></div>
-    <div class="ad-modal-actions single"><button type="button" class="ad-modal-btn ghost" id="otpEventClose">Close</button></div>
   </div>
 </div>
 
