@@ -26,8 +26,7 @@ const generic503 = () => userError("Deployments are temporarily unavailable. Ple
 
 function isValidPhoneNumber(raw) {
   const digits = (raw || "").toString().replace(/[^0-9]/g, "");
-  // Same rule the bot applies: country code first (never a leading 0), 7 to 15 digits.
-  return /^[1-9]\d{6,14}$/.test(digits) ? digits : null;
+  return digits.length >= 7 && digits.length <= 15 ? digits : null;
 }
 
 export class BotOrchestrator {
