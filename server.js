@@ -563,7 +563,8 @@ app.get("/outbound-ip", async (req, res) => {
     const data = await r.json();
     res.json(data);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error("[outbound-ip]", e.message);
+    res.status(500).json({ error: "Could not read the outbound address." });
   }
 });
 
