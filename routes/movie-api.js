@@ -55,6 +55,12 @@ function addBranding(body, req) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   return { ...body, branding: req.movieApiBranding, api: { name: "ES TEAMS TV Movie API", docs: `${PUBLIC_BASE}/developers/movie-api` } };
 }
+// Movie APIs need Premium, Business Premium, or a paid/granted Movie API plan: every such account has a plan above "free".
+const PREMIUM_REQUIRED = { error: "Premium Access Required. Movie APIs are exclusively available to Premium and Business Premium members.", code: "premium_required", upgradeUrl: `${PUBLIC_BASE}/account?premium=1` };
+function requireMoviePlan(req, res, next) {
+  if (getEffectiveMovieApiPlan(req.userProfile) === "free") return res.status(403).set("Cache-Control", "no-store").json(PREMIUM_REQUIRED);
+  next();
+}
 async function requireMovieApiKey(req, res, next) {
   const key = req.headers["x-api-key"] || req.query.key;
   if (!key) return res.status(401).json({ error: "Missing API key. Pass it in the x-api-key header." });
@@ -62,7 +68,10 @@ async function requireMovieApiKey(req, res, next) {
     const found = await findMovieApiKeyByRawKey(String(key));
     if (!found) return res.status(401).json({ error: "Invalid or revoked Movie API key." });
     const profile = await getUserProfile(found.uid).catch(() => null);
-    const admin = isAdminEmail(profile?.email);
+    if (!profile) return res.status(503).json({ error: "Your account could not be checked. Try again shortly." });
+    const admin = isAdminEmail(profile.email);
+    // Checked before any quota is counted.
+    if (!admin && getEffectiveMovieApiPlan(profile) === "free") return res.status(403).json(PREMIUM_REQUIRED);
     const plan = admin ? MOVIE_API_PLANS.max : getMovieApiPlanConfig(profile);
     if (!admin && !rpsLimiter(plan.dailyRequests).check(found.id)) return res.status(429).json({ error: "Too many requests. Please slow down." });
     const bonusRequests = getEffectiveBonusRequests(profile, "movieapi");
@@ -79,7 +88,7 @@ async function requireMovieApiKey(req, res, next) {
   }
 }
 
-router.post("/api/movieapi/keys", requireAuth, async (req, res) => {
+router.post("/api/movieapi/keys", requireAuth, requireMoviePlan, async (req, res) => {
   try {
     const plan = getMovieApiPlanConfig(req.userProfile); const keys = await listMovieApiKeysForUser(req.uid);
     if (keys.length >= plan.apiKeys) return res.status(400).json({ error: `Your ${plan.name} plan allows up to ${plan.apiKeys} Movie API key${plan.apiKeys === 1 ? "" : "s"}.` });
@@ -87,7 +96,7 @@ router.post("/api/movieapi/keys", requireAuth, async (req, res) => {
     const { id, rawKey } = await createMovieApiKey(req.uid, label); res.json({ id, key: rawKey });
   } catch (e) { res.status(500).json({ error: "Could not create Movie API key." }); }
 });
-router.get("/api/movieapi/keys", requireAuth, async (req, res) => {
+router.get("/api/movieapi/keys", requireAuth, requireMoviePlan, async (req, res) => {
   try {
     const planKey = getEffectiveMovieApiPlan(req.userProfile); const plan = MOVIE_API_PLANS[planKey];
     const bonusRequests = getEffectiveBonusRequests(req.userProfile, "movieapi");
@@ -96,8 +105,8 @@ router.get("/api/movieapi/keys", requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: "Could not load Movie API keys." }); }
 });
 router.delete("/api/movieapi/keys/:id", requireAuth, async (req, res) => { try { await revokeMovieApiKey(req.uid, req.params.id); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message || "Could not revoke key." }); } });
-router.post("/api/movieapi/custom-ads", requireAuth, async (req, res) => { try { res.json({ ok: true, ...(await setMovieApiCustomAds(req.uid, { name: req.body?.name, url: req.body?.url })) }); } catch (e) { res.status(400).json({ error: e.message || "Could not save custom ads settings." }); } });
-router.post("/api/movieapi/bonus-redeem", requireAuth, bonusRedeemLimiter, async (req, res) => {
+router.post("/api/movieapi/custom-ads", requireAuth, requireMoviePlan, async (req, res) => { try { res.json({ ok: true, ...(await setMovieApiCustomAds(req.uid, { name: req.body?.name, url: req.body?.url })) }); } catch (e) { res.status(400).json({ error: e.message || "Could not save custom ads settings." }); } });
+router.post("/api/movieapi/bonus-redeem", requireAuth, requireMoviePlan, bonusRedeemLimiter, async (req, res) => {
   try { res.json({ ok: true, ...(await redeemMovieApiCode(req.uid, req.body?.code)) }); }
   catch (e) { res.status(e.status || 400).json({ error: e.message || "Could not redeem bonus code." }); }
 });

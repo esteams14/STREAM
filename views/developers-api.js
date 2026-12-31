@@ -398,7 +398,7 @@ const FEATURES = [
   {
     key: "movie",
     title: "Movie Info",
-    desc: "Overview, genres, poster, and rating for any movie title.",
+    desc: "Overview, genres, poster, and rating for any movie title. Premium and Business Premium only.",
     icon: '<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 8h5M2 16h5M17 8h5M17 16h5"/>',
     category: "Lookup",
     endpoint: "GET /api/v1/dev/movie?query=",

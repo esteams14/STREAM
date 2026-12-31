@@ -485,6 +485,14 @@ ${musicPlayerStyle()}
   </div>
   ${renderSiteFooter({ tight: true })}
 </div>
+<div class="page-overlay" id="premiumGateOverlay" role="dialog" aria-modal="true" aria-labelledby="premiumGateTitle">
+  <div class="overlay-card">
+    <div class="overlay-title" id="premiumGateTitle">Premium Access Required</div>
+    <div class="overlay-sub">Movie APIs are exclusively available to <b>Premium</b> and <b>Business Premium</b> members.<br><br>Upgrade your account to unlock our Movie API services. Request limits depend on your plan.</div>
+    <a class="btn btn-primary" id="premiumGateBtn" href="/account?premium=1" style="width:100%;justify-content:center">Upgrade account</a>
+    <a class="overlay-cancel" href="/developers/api">Back to Developers API</a>
+  </div>
+</div>
 <div class="page-overlay" id="planPayOverlay">
   <div class="overlay-card">
     <div class="overlay-step active" id="planPayStepIntro">
@@ -1254,6 +1262,16 @@ ${musicPlayerHtml()}
       tryitResultBody.textContent = 'Request failed. Check your connection and try again.';
     }).finally(function(){ btn.disabled = false; btn.innerHTML = originalHtml; });
   });
+
+  // The server refuses every movie request from a free account; this only explains why.
+  fetch('/api/movieapi/keys', { cache: 'no-store' }).then(function(res){
+    if (res.status !== 401 && res.status !== 403) return;
+    if (res.status === 401) {
+      var go = document.getElementById('premiumGateBtn');
+      go.href = '/login?next=%2Fdevelopers%2Fmovie-api'; go.textContent = 'Log in to continue';
+    }
+    document.getElementById('premiumGateOverlay').classList.add('show');
+  }).catch(function(){});
 
   var viewDash = document.getElementById('view-dash');
   var viewDocs = document.getElementById('view-docs');

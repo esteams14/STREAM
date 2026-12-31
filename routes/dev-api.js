@@ -69,6 +69,7 @@ import {
   redeemBonusCode,
   getEffectiveBonusRequests,
   isAdminEmail,
+  getEffectiveMovieApiPlan,
   isVerificationActive,
   PREMIUM_DISCOUNT_RATE,
   discountRateFor,
@@ -1103,7 +1104,15 @@ router.get("/api/v1/dev/anime", requireDevApiKey, animeLimiter, async (req, res)
   }
 });
 
-router.get("/api/v1/dev/movie", requireDevApiKey, movieLimiter, async (req, res) => {
+// Movie Info belongs to the movie APIs, so it has the same Premium rule as the rest of them.
+async function requireMovieAccess(req, res, next) {
+  const profile = await getUserProfile(req.apiKeyUid).catch(() => null);
+  if (!profile) return res.status(503).json({ error: "Your account could not be checked. Try again shortly." });
+  if (getEffectiveMovieApiPlan(profile) === "free") return res.status(403).json({ error: "Premium Access Required. Movie APIs are exclusively available to Premium and Business Premium members.", code: "premium_required", upgradeUrl: "https://esteamstv.devs.surf/account?premium=1" });
+  next();
+}
+
+router.get("/api/v1/dev/movie", requireDevApiKey, requireMovieAccess, movieLimiter, async (req, res) => {
   const query = String(req.query.query || "").trim();
   if (!query) return res.status(400).json({ error: "Missing query parameter." });
   try {
