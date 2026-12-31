@@ -78,10 +78,6 @@ const POPUNDER_SKIP_PATHS = [
   "/admin",
 ];
 
-// Set to false after the Christmas season to disable the visual layer centrally.
-const SEASONAL_THEME_ENABLED = true;
-const SEASONAL_SKIP_PATHS = ["/api/", "/embed/", "/.well-known/"];
-
 const NATIVE_EXACT_PATHS = ["/", "/channel-react", "/developers"];
 const NATIVE_PREFIX_PATHS = ["/tools/"];
 
@@ -98,7 +94,6 @@ const THEME_TAG = `<script nonce="__CSP_NONCE__" src="/site-theme.js?v=${BUILD}"
 const NAV_TAG = `<script nonce="__CSP_NONCE__" src="/site-ui.js?v=${BUILD}" defer></script>`;
 const SLIDE_LOGOUT_CSS_TAG = `<link rel="stylesheet" href="/slide-logout.css?v=${BUILD}">`;
 const SLIDE_LOGOUT_TAG = `<script nonce="__CSP_NONCE__" src="/slide-logout.js?v=${BUILD}" defer></script>`;
-const SEASONAL_TAG = `<script nonce="__CSP_NONCE__" src="/christmas-theme.js?v=${BUILD}" defer></script>`;
 const APP_BROWSER_TAG = `<script nonce="__CSP_NONCE__" src="/native-browser.js?v=${BUILD}" defer></script>`;
 
 function matches(path, list) {
@@ -115,9 +110,8 @@ export function injectPromoSlot(req, res, next) {
   const wantsTheme = !matches(req.path, THEME_SKIP_PATHS);
   const wantsPopunder = !matches(req.path, POPUNDER_SKIP_PATHS);
   const wantsNative = wantsPopunder && (NATIVE_EXACT_PATHS.includes(req.path) || NATIVE_PREFIX_PATHS.some((p) => req.path.startsWith(p)));
-  const wantsSeasonal = SEASONAL_THEME_ENABLED && !matches(req.path, SEASONAL_SKIP_PATHS);
   const wantsAppBrowser = true;
-  if (!wantsAds && !wantsNav && !wantsPresence && !wantsSocial && !wantsTheme && !wantsRewards && !wantsSeasonal && !wantsAppBrowser) return next();
+  if (!wantsAds && !wantsNav && !wantsPresence && !wantsSocial && !wantsTheme && !wantsRewards && !wantsAppBrowser) return next();
   const originalSend = res.send.bind(res);
   res.send = (body) => {
     if (typeof body === "string" && res.statusCode === 200) {
@@ -142,7 +136,6 @@ export function injectPromoSlot(req, res, next) {
             (wantsSocial && adsOk ? SOCIAL_TAG : "") +
             (wantsPopunder && adsOk && body.indexOf("/popunder.js") === -1 ? POPUNDER_TAG : "") +
             (wantsNative && adsOk && body.indexOf("/native-banner.js") === -1 ? NATIVE_TAG : "") +
-            (wantsSeasonal && body.indexOf("/christmas-theme.js") === -1 ? SEASONAL_TAG : "") +
             (wantsAppBrowser && body.indexOf("/native-browser.js") === -1 ? APP_BROWSER_TAG : "");
           body = body.slice(0, at) + tags + body.slice(at);
         }

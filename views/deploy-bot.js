@@ -870,6 +870,10 @@ input{font-family:inherit}
       [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
+      cfg.appendChild(el('div', 'db-card-title', 'Automation'));
+      [['ALWAYS_ONLINE', 'Always online'], ['AUTO_READ', 'Auto read'], ['AUTO_STATUS_VIEW', 'Auto status view']].forEach(function(o){
+        var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
+      });
       cfg.appendChild(el('div', 'db-card-title', 'Protection'));
       [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_CALL', 'Anti-call (voice and video)'], ['ANTI_BUG', 'Anti-Bug'], ['ANTI_VV', 'Anti-ViewOnce'], ['ANTI_BAN', 'Anti-Ban'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox';
