@@ -234,6 +234,19 @@ for (const [name, method, msg] of [["stop", "stopBot", "Could not stop the serve
   });
 }
 
+app.get("/internal/bots/:id/update-check", async (req, res) => {
+  try { res.json(await bots.updateCheck(uidOf(req), req.params.id)); }
+  catch (err) { fail(res, err, 400, "Could not check for an update."); }
+});
+app.post("/internal/bots/:id/update", async (req, res) => {
+  try { res.json(await bots.updateBot(req.body?.uid, req.params.id)); }
+  catch (err) { fail(res, err, 400, "Could not update the server."); }
+});
+app.post("/internal/bots/:id/features", async (req, res) => {
+  try { res.json(await bots.features(req.body?.uid, req.params.id, req.body)); }
+  catch (err) { fail(res, err, 400, "Could not load the live settings."); }
+});
+
 app.delete("/internal/bots/:id", async (req, res) => {
   try { res.json(await bots.deleteBot(uidOf(req), req.params.id)); }
   catch (err) { fail(res, err, 400, "Could not delete the server."); }

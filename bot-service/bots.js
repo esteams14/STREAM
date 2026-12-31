@@ -16,7 +16,9 @@ const COMMAND_TIMEOUT_MS = 12000;
 const DEPLOY_API_KEY_SETTING = "esTeamsApiKey";
 const PREPARED_TTL_MS = 10 * 60 * 1000;
 const ATTEST_MAX_AGE_MS = 2 * 60 * 1000;
-const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_CALL: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", ALWAYS_ONLINE: "boolean", AUTO_READ: "boolean", AUTO_STATUS_VIEW: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
+const DEPLOYING_PHASES = ["prepare", "create_app", "config", "upload", "building", "releasing", "scaling"];
+const UPDATE_COOLDOWN_MS = 5 * 60 * 1000;
+const USER_CONFIG_KEYS = Object.freeze({ INTERACTIVE_MESSAGES: "boolean", MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_CALL: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", ALWAYS_ONLINE: "boolean", AUTO_READ: "boolean", AUTO_STATUS_VIEW: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
 // Settings the running bot reports back; a change makes stale reports from the old process harmless.
 const REPORTED_CONFIG_KEYS = ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_CALL", "ANTI_BUG", "ANTI_VV", "ANTI_BAN", "ALWAYS_ONLINE", "AUTO_READ", "AUTO_STATUS_VIEW"];
 // Exactly one emoji: no letters, digits or other text.
@@ -324,6 +326,44 @@ export class BotOrchestrator {
   stopBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#stop(b.id, uid, "user"))); }
   startBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#start(b.id, uid, "user"))); }
   restartBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#restart(b.id, uid, "user"))); }
+  /** Whether this server runs the newest saved source. */
+  async updateCheck(uid, id) {
+    const bot = await this.getOwned(uid, id);
+    if (bot.phase === "empty" || !bot.phoneNumber) throw userError("Nothing is deployed on this server yet.");
+    const active = await this.#latestSource();
+    if (!active) throw userError("There is no bot source available right now. Please try again later.", 503);
+    const deploying = DEPLOYING_PHASES.includes(bot.phase);
+    const failed = !deploying && (bot.phase === "failed" || !!bot.lastError);
+    const latest = String(active.sha256 || "").slice(0, 12);
+    const current = String(bot.sourceSha || "").replace(/^github-/, "").slice(0, 12);
+    return { upToDate: !deploying && !failed && !!latest && current === latest && bot.status === "connected", deploying, failed, status: bot.status, current: current.slice(0, 7), latest: latest.slice(0, 7) };
+  }
+
+  /** ".update" and the Update Server button: the normal redeploy, only when there is something to do. */
+  async updateBot(uid, id) {
+    const state = await this.updateCheck(uid, id);
+    if (state.deploying) return { ok: true, alreadyDeploying: true };
+    if (state.upToDate) return { ok: true, upToDate: true };
+    this.updatedAt ||= new Map();
+    if (this.now() - (this.updatedAt.get(id) || 0) < UPDATE_COOLDOWN_MS) throw userError("This server was just updated. Wait five minutes before trying again.", 429);
+    this.updatedAt.set(id, this.now());
+    try { return await this.redeployBot(uid, id); }
+    catch (err) { this.updatedAt.delete(id); throw err; }
+  }
+
+  /** Live settings, read and changed inside the running bot. */
+  async features(uid, id, { group, changes } = {}) {
+    const bot = await this.getOwned(uid, id);
+    if (bot.status !== "connected") throw userError("The server must be connected to load these settings.", 409);
+    const reply = await this.#bridge(bot, { cmd: changes ? "features_set" : "features_get", botId: bot.id, ...(group ? { group } : {}), ...(changes ? { changes } : {}) });
+    if (!reply?.features) {
+      // An older bot does not know the command; anything else is the bot's own validation message.
+      const why = String(reply?.error || "");
+      throw userError(!why || why.startsWith("Unknown command") ? "Update this server to manage these settings here." : why.slice(0, 160), 409);
+    }
+    return reply.features;
+  }
+
   redeployBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#redeploy(b.id, uid, "user"))); }
   deleteBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#delete(b.id, uid, "user"))); }
   adminStopBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#stop(b.id, adminId, "admin"))); }
@@ -453,7 +493,7 @@ export class BotOrchestrator {
     const active = await this.#latestSource();
     if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
     // A second tap while a deployment is in progress keeps that one instead of starting another build.
-    if (["prepare", "create_app", "config", "upload", "building", "releasing", "scaling"].includes(bot.phase)) return { ok: true, alreadyDeploying: true };
+    if (DEPLOYING_PHASES.includes(bot.phase)) return { ok: true, alreadyDeploying: true };
     const now = this.now();
     this.#clearLogCache(id);
     await this.store.update(id, { status: "downloading", phase: "prepare", stoppedByUser: false, lastError: null, pairingCode: null, pairingCodeAt: null, repairCount: 0, autoRestartDisabled: false, attempts: 0, sourceVersionId: active.id, sourceVersionNo: active.versionNo, phaseStartedAt: now, nextCheckAt: now });

@@ -243,7 +243,15 @@ async function runChannelRelay(msg) {
   return { relayed: true };
 }
 
+// The website's live settings panel. The bot itself checks and saves every change.
+async function runFeatures(msg) {
+  const features = require(path.join(__dirname, "lib", "featureSettings.js"));
+  const sock = await requireSocket();
+  return { features: msg.cmd === "features_set" ? await features.set(sock, msg) : await features.get(sock, msg) };
+}
+
 async function dispatch(msg) {
+  if (msg.cmd === "features_get" || msg.cmd === "features_set") return runFeatures(msg);
   if (msg.cmd === "chreactRelay") return runChannelRelay(msg);
   if (msg.cmd === "chreact") return runChannelReact(msg);
   if (msg.cmd === "wacheck") return runWaCheck(msg);

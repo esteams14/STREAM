@@ -141,9 +141,15 @@ export function registerBotOwnerBridgeRoutes(app, {
   // Triggered when the owner taps UPDATE BOT. Reuses the exact same redeploy call the website's own "Redeploy"
   // button already uses (bots.deployToServer / POST /internal/bots/:id/deploy): same env vars, same session
   // handling, same everything -- this never re-implements redeploy, only triggers the proven path.
+  app.post("/api/internal/bot-owner/servers/:id/update-check", auth, write, async (req, res) => {
+    try {
+      res.json(await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/update-check?${new URLSearchParams({ uid: req.ownerUid })}`));
+    } catch (err) { res.status(err.status || 500).json({ error: safeMessage(err, "Could not check for an update.") }); }
+  });
+
   app.post("/api/internal/bot-owner/servers/:id/update", auth, write, async (req, res) => {
     try {
-      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/redeploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
+      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/update`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid }) });
       res.json({ ok: true, ...data });
     } catch (err) {
       if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });

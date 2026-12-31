@@ -263,7 +263,15 @@ input{font-family:inherit}
 .db-power{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .db-power-item small{display:block;font-size:.7rem;color:var(--muted);margin-top:5px;min-height:1em}
 .db-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.85rem}
-.db-toggle-row input{width:18px;height:18px;accent-color:var(--accent)}
+.db-toggle-row input{width:18px;height:18px;accent-color:var(--accent);flex-shrink:0}
+.db-section{margin-top:28px;padding-top:20px;border-top:1px solid var(--border)}
+.db-section .db-card-sub{margin-bottom:6px}
+.db-sub-title{margin:26px 0 8px;padding-bottom:8px;border-bottom:1px solid var(--border);font-family:var(--font-display);font-weight:700;font-size:.92rem}
+.db-live-field{margin-top:14px}
+.db-live-field .db-label{display:block;margin-bottom:6px}
+.db-live-save{margin-top:18px}
+.db-update-note{margin-top:14px}
+@media (max-width:520px){.db-sub-title{margin-top:22px}.db-toggle-row{padding:12px 0}}
 .db-activity{list-style:none}
 .db-activity li{padding:9px 0;border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:12px}
 .db-activity time{color:var(--muted);font-size:.72rem;white-space:nowrap}
@@ -850,12 +858,86 @@ input{font-family:inherit}
     item('Restart', 'db-btn-ghost', 'restart', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Restart this server?', 'It reconnects using its saved session. No new pairing code unless the session is no longer valid.']);
     item('Re-pair', 'db-btn-ghost', 'repair', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Re-pair this server?', 'Clears the saved WhatsApp session for this server only and shows a new pairing code. Limited to 3 per hour.']);
     item('Use another number', 'db-btn-ghost', 'unlink', busy ? 'Wait for the current step to finish.' : null, ['Unlink this number?', 'Stops the bot and clears its WhatsApp session. The server stays yours, empty, so you can deploy another number on it.']);
+    item('Update Server', '', 'update', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Update this server?', 'It will be updated to the latest bot version and redeployed. Your settings and WhatsApp session are kept.']);
     item('Redeploy', 'db-btn-ghost', 'redeploy', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Redeploy this server?', 'This rebuilds it from the latest bot version. Your WhatsApp session is kept.']);
   }
   function doPower(act, btn){
     btn.disabled = true;
+    if (act === 'update') { doUpdate(btn); return; }
     api('POST', '/api/bots/' + state.current + '/' + act).then(function(){ toast(act === 'unlink' ? 'Number unlinked' : 'Done'); return loadServer(state.current, true); })
       .catch(function(e){ toast(e.message); }).then(function(){ renderTab(false); });
+  }
+
+  function doUpdate(btn){
+    var id = state.current, started = Date.now(), note = el('div', 'db-note db-update-note', 'Checking for an update…');
+    btn.closest('.db-power').after(note);
+    function finish(text){ note.textContent = text; btn.disabled = false; toast(text); }
+    function poll(){
+      if (!note.isConnected) return;
+      api('GET', '/api/bots/' + id + '/update-check').then(function(s){
+        if (s.upToDate) return finish('Update complete. Version ' + s.current + ' is running.');
+        if (s.failed && !s.deploying) return finish('The update failed. Open the Console tab for details, then try again.');
+        if (Date.now() - started > 20 * 60000) return finish('Still not confirmed. Check the Console tab.');
+        note.textContent = 'Updating: ' + s.status + '…'; setTimeout(poll, 8000);
+      }).catch(function(e){ if (Date.now() - started > 20 * 60000) return finish(e.message); setTimeout(poll, 8000); });
+    }
+    api('POST', '/api/bots/' + id + '/update').then(function(d){
+      if (d.upToDate) return finish('This server is already up to date.');
+      note.textContent = 'Redeploy started…'; setTimeout(poll, 5000);
+    }).catch(function(e){ finish(e.message); });
+  }
+
+  // Every live setting the bot reports is drawn from its own list, for the bot and for each group.
+  function liveSettings(root, b){
+    var box = el('div', 'db-section'); root.appendChild(box);
+    box.appendChild(el('div', 'db-card-title', 'All bot features'));
+    box.appendChild(el('div', 'db-card-sub', 'Changes apply immediately, without a restart.'));
+    var body = el('div'); box.appendChild(body);
+    function draw(parent, fields, group){
+      var inputs = [], section = null;
+      fields.forEach(function(f){
+        if (f.section !== section) { section = f.section; parent.appendChild(el('div', 'db-sub-title', section)); }
+        var input, row;
+        if (f.type === 'boolean') { row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, f.label)); input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!f.value; }
+        else {
+          row = el('div', 'db-field db-live-field'); row.appendChild(el('label', 'db-label', f.label));
+          if (f.type === 'choice') { input = el('select', 'db-input'); f.options.forEach(function(o){ var op = el('option', null, o); op.value = o; input.appendChild(op); }); }
+          else { input = el('input', 'db-input'); input.type = f.type === 'number' ? 'number' : 'text'; if (f.type === 'number') { input.min = f.min; input.max = f.max; } }
+          input.value = f.value;
+        }
+        row.appendChild(input); parent.appendChild(row);
+        inputs.push({ f: f, input: input, was: f.type === 'boolean' ? !!f.value : String(f.value) });
+      });
+      var save = el('button', 'db-btn db-live-save', group ? 'Save group settings' : 'Save bot features'); save.type = 'button'; parent.appendChild(save);
+      save.addEventListener('click', function(){
+        var changed = inputs.map(function(i){ var v = i.f.type === 'boolean' ? i.input.checked : i.input.value.trim(); return v === i.was ? null : { input: i, key: i.f.key, value: v }; }).filter(Boolean);
+        if (!changed.length) return toast('Nothing changed');
+        save.disabled = true;
+        api('POST', '/api/bots/' + b.id + '/features', { group: group, changes: changed.map(function(c){ return { key: c.key, value: c.value }; }) })
+          .then(function(){ changed.forEach(function(c){ c.input.was = c.value; }); toast('Saved'); })
+          .catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
+      });
+    }
+    body.appendChild(el('div', 'db-hint', 'Loading from your bot…'));
+    api('GET', '/api/bots/' + b.id + '/features').then(function(d){
+      body.innerHTML = '';
+      draw(body, d.owner);
+      body.appendChild(el('div', 'db-sub-title', 'Group settings'));
+      if (!d.groups.length) return body.appendChild(el('div', 'db-hint', 'The bot is not in any group yet.'));
+      var pick = el('select', 'db-input'); var first = el('option', null, 'Choose a group'); first.value = ''; pick.appendChild(first);
+      d.groups.forEach(function(g){ var op = el('option', null, g.name); op.value = g.id; pick.appendChild(op); });
+      body.appendChild(pick);
+      var area = el('div'); body.appendChild(area);
+      pick.addEventListener('change', function(){
+        var id = pick.value; area.innerHTML = '';
+        if (!id) return;
+        area.appendChild(el('div', 'db-hint', 'Loading…'));
+        api('GET', '/api/bots/' + b.id + '/features?group=' + encodeURIComponent(id)).then(function(g){
+          if (pick.value !== id) return;
+          area.innerHTML = ''; if (g.group) draw(area, g.group.fields, id);
+        }).catch(function(e){ area.innerHTML = ''; area.appendChild(el('div', 'db-hint', e.message)); });
+      });
+    }).catch(function(e){ body.innerHTML = ''; body.appendChild(el('div', 'db-hint', e.message)); });
   }
 
   function settingsTab(card, b){
@@ -864,17 +946,18 @@ input{font-family:inherit}
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
     f.appendChild(el('div', 'db-hint', 'Saving restarts the server to apply option changes.'));
+    liveSettings(card, b);
     var inputs = {}, saveTimer = null;
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
       cfg.innerHTML = ''; var c = d.config || {};
-      [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
-        var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
+      [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels'], ['INTERACTIVE_MESSAGES', 'Tap buttons and lists']].forEach(function(o){
+        var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] != null ? c[o[0]] === true : o[0] === 'INTERACTIVE_MESSAGES'; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
-      cfg.appendChild(el('div', 'db-card-title', 'Automation'));
+      cfg.appendChild(el('div', 'db-card-title db-sub-title', 'Automation'));
       [['ALWAYS_ONLINE', 'Always online'], ['AUTO_READ', 'Auto read'], ['AUTO_STATUS_VIEW', 'Auto status view']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
-      cfg.appendChild(el('div', 'db-card-title', 'Protection'));
+      cfg.appendChild(el('div', 'db-card-title db-sub-title', 'Protection'));
       [['ANTI_LINK', 'Anti-Link (all groups)'], ['ANTI_DELETE', 'Anti-Delete'], ['ANTI_EDIT', 'Anti-Edit'], ['ANTI_CALL', 'Anti-call (voice and video)'], ['ANTI_BUG', 'Anti-Bug'], ['ANTI_VV', 'Anti-ViewOnce'], ['ANTI_BAN', 'Anti-Ban'], ['INCOGNITO_VV', 'Incognito VV']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox';
         cb.checked = c[o[0]] != null ? c[o[0]] === true : (o[0] === 'ANTI_BUG' || o[0] === 'ANTI_BAN' || o[0] === 'INCOGNITO_VV'); row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;

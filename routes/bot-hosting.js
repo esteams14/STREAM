@@ -99,7 +99,22 @@ export function registerBotHostingRoutes(app, deps) {
     res.json(await botServiceFetch(`/internal/bots/${id}/settings`, { method: "POST", body: JSON.stringify({ uid: req.uid, config }) }));
   }));
 
-  for (const action of ["stop", "start", "restart", "redeploy", "repair", "unlink"]) {
+  app.get("/api/bots/:id/update-check", requireAuth, L.status, withId(async (req, res, id) => {
+    res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/update-check?${q({ uid: req.uid })}`));
+  }));
+  // The browser only names a group and settings; the owner always comes from the signed-in session.
+  app.get("/api/bots/:id/features", requireAuth, L.status, withId(async (req, res, id) => {
+    const group = String(req.query?.group || "").slice(0, 80) || undefined;
+    res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/features`, { method: "POST", body: JSON.stringify({ uid: req.uid, group }) }));
+  }));
+  app.post("/api/bots/:id/features", requireAuth, requireSiteOrigin, L.settings, withId(async (req, res, id) => {
+    const group = String(req.body?.group || "").slice(0, 80) || undefined;
+    const changes = Array.isArray(req.body?.changes) ? req.body.changes.slice(0, 60).map((c) => ({ key: String(c?.key || "").slice(0, 60), value: typeof c?.value === "string" ? c.value.slice(0, 1500) : c?.value })) : [];
+    if (!changes.length || JSON.stringify(changes).length > 6000) return res.status(400).json({ error: "Nothing to change, or too much at once." });
+    res.json(await botServiceFetch(`/internal/bots/${id}/features`, { method: "POST", body: JSON.stringify({ uid: req.uid, group, changes }) }));
+  }));
+
+  for (const action of ["stop", "start", "restart", "redeploy", "update", "repair", "unlink"]) {
     app.post(`/api/bots/:id/${action}`, requireAuth, requireSiteOrigin, L.action, withId(async (req, res, id) => {
       res.json(await botServiceFetch(`/internal/bots/${id}/${action}`, { method: "POST", body: JSON.stringify({ uid: req.uid }) }));
     }));
