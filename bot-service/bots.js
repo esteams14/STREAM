@@ -18,9 +18,9 @@ const PREPARED_TTL_MS = 10 * 60 * 1000;
 const ATTEST_MAX_AGE_MS = 2 * 60 * 1000;
 const DEPLOYING_PHASES = ["prepare", "create_app", "config", "upload", "building", "releasing", "scaling"];
 const UPDATE_COOLDOWN_MS = 5 * 60 * 1000;
-const USER_CONFIG_KEYS = Object.freeze({ INTERACTIVE_MESSAGES: "boolean", BUTTON_STYLE: "boolean", PREMIUM_STICKER: "boolean", MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_CALL: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", ALWAYS_ONLINE: "boolean", AUTO_READ: "boolean", AUTO_STATUS_VIEW: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
+const USER_CONFIG_KEYS = Object.freeze({ INTERACTIVE_MESSAGES: "boolean", BUTTON_STYLE: "boolean", PREMIUM_STICKER: "boolean", AUTO_VOICE: "boolean", MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string", ANTI_LINK: "boolean", ANTI_DELETE: "boolean", ANTI_EDIT: "boolean", ANTI_CALL: "boolean", ANTI_BUG: "boolean", INCOGNITO_VV: "boolean", ANTI_VV: "boolean", ANTI_BAN: "boolean", ALWAYS_ONLINE: "boolean", AUTO_READ: "boolean", AUTO_STATUS_VIEW: "boolean", SERVER_NAME: "string", INCOGNITO_VV_EMOJI: "emoji" });
 // Settings the running bot reports back; a change makes stale reports from the old process harmless.
-const REPORTED_CONFIG_KEYS = ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_CALL", "ANTI_BUG", "ANTI_VV", "ANTI_BAN", "ALWAYS_ONLINE", "AUTO_READ", "AUTO_STATUS_VIEW", "BUTTON_STYLE", "PREMIUM_STICKER"];
+const REPORTED_CONFIG_KEYS = ["ANTI_LINK", "ANTI_DELETE", "ANTI_EDIT", "ANTI_CALL", "ANTI_BUG", "ANTI_VV", "ANTI_BAN", "ALWAYS_ONLINE", "AUTO_READ", "AUTO_STATUS_VIEW", "BUTTON_STYLE", "PREMIUM_STICKER", "AUTO_VOICE"];
 // Exactly one emoji: no letters, digits or other text.
 const isOneEmoji = (s) => [...new Intl.Segmenter().segment(s)].length === 1 && /^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+$/u.test(s);
 const LOG_CACHE_MS = 8 * 1000;
