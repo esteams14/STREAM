@@ -950,7 +950,7 @@ input{font-family:inherit}
     var inputs = {}, saveTimer = null;
     api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
       cfg.innerHTML = ''; var c = d.config || {};
-      [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels'], ['INTERACTIVE_MESSAGES', 'Tap buttons and lists']].forEach(function(o){
+      [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels'], ['INTERACTIVE_MESSAGES', 'Tap buttons and lists'], ['BUTTON_STYLE', 'Button style icons']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] != null ? c[o[0]] === true : o[0] === 'INTERACTIVE_MESSAGES'; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       cfg.appendChild(el('div', 'db-card-title db-sub-title', 'Automation'));
