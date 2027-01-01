@@ -954,7 +954,7 @@ input{font-family:inherit}
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] != null ? c[o[0]] === true : o[0] === 'INTERACTIVE_MESSAGES'; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       cfg.appendChild(el('div', 'db-card-title db-sub-title', 'Automation'));
-      [['ALWAYS_ONLINE', 'Always online'], ['AUTO_READ', 'Auto read'], ['AUTO_STATUS_VIEW', 'Auto status view']].forEach(function(o){
+      [['ALWAYS_ONLINE', 'Always online'], ['AUTO_READ', 'Auto read'], ['AUTO_STATUS_VIEW', 'Auto status view'], ['PREMIUM_STICKER', 'Premium stickers']].forEach(function(o){
         var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
       });
       cfg.appendChild(el('div', 'db-card-title db-sub-title', 'Protection'));
