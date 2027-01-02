@@ -92,6 +92,14 @@ export function registerBotOwnerBridgeRoutes(app, {
     return { profile, isAdmin, planQuery, entitlements: { isPremium: !!isVerificationActive(profile), isBusiness: !!isBusinessActive(profile) } };
   }
 
+  // The account plan only, for features gated by it (e.g. ".waban"). No server id is involved.
+  app.post("/api/internal/bot-owner/account", auth, write, async (req, res) => {
+    try {
+      const ctx = await ownerContext(req.ownerUid);
+      res.json({ plan: ctx.isAdmin ? "admin" : ctx.entitlements.isBusiness ? "business" : ctx.entitlements.isPremium ? "premium" : "free" });
+    } catch (err) { res.status(500).json({ error: safeMessage(err, "Could not check the account.") }); }
+  });
+
   // Minimal, WhatsApp-friendly shape -- no internal Heroku app names or deployment ids go anywhere near a chat.
   const forChat = (bot) => ({
     id: bot.id, name: bot.serverNo && bot.name && bot.name !== `Server ${bot.serverNo}` ? `${bot.name} (Server ${bot.serverNo})` : bot.name || bot.phoneNumber || bot.id, status: bot.status, mode: bot.mode,

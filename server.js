@@ -118,6 +118,7 @@ import { renderTypingTest } from "./views/tools/typing-test.js";
 import { renderIpLookup } from "./views/tools/ip-lookup.js";
 import { renderHttpHeaders } from "./views/tools/http-headers.js";
 import { renderCronExplainer } from "./views/tools/cron-explainer.js";
+import { apiBase as moviboxApiBase } from "./services/moviebox.js";
 import { renderCssGradient } from "./views/tools/css-gradient.js";
 import { renderTipCalculator } from "./views/tools/tip-calculator.js";
 import { renderRandomQuote } from "./views/tools/random-quote.js";
@@ -5606,6 +5607,20 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
 discoverLockablePages(app, LOCKABLE_PAGES);
+
+// Keeps the separate Moviebox-API awake. A ping the movie page sends to its OWN address cannot help: once that
+// service is asleep there is nothing left running there to receive or act on it. This server stays up regardless
+// and is not itself affected by Moviebox-API's sleep, so it can ping it from the outside on a genuine schedule.
+// This raises, but cannot guarantee, how often Moviebox-API is awake: most free hosts still enforce a sleep
+// window regardless of traffic, so this is not a substitute for an always-on external monitor (e.g. UptimeRobot,
+// cron-job.org) pointed at the same address, or upgrading to a host without a sleep tier.
+if (moviboxApiBase()) {
+  const pingMoviebox = () => fetch(moviboxApiBase(), { signal: AbortSignal.timeout(15000) })
+    .then((res) => console.log(`[moviebox-keepalive] ping -> HTTP ${res.status}`))
+    .catch((err) => console.warn(`[moviebox-keepalive] ping failed: ${err.message}`));
+  setInterval(pingMoviebox, 4 * 60 * 1000).unref();
+  pingMoviebox();
+}
 
 const server = app.listen(PORT, function () {
   console.log("ES TEAMS TV running on port " + PORT);
