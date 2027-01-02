@@ -228,3 +228,14 @@ test("hosting migration is admin-only and forwards only the dry-run flag", async
   assert.equal(c.url, "/internal/admin/migrate-hosting");
   assert.deepEqual(c.body, { dryRun: true });
 });
+
+test("Heroku env upload is admin-only and forwards the app name and file text", async () => {
+  const h = harness({ profiles: { boss: { email: ADMIN } }, service: async () => ({ appName: "my-app", count: 2 }) });
+  const env = "A=1\nB=two words";
+  const r = await h.call("POST", "/api/admin/bots/heroku-env", { uid: "boss", body: { appName: "my-app", env, uid: "victim" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.count, 2);
+  const c = h.calls.at(-1);
+  assert.equal(c.url, "/internal/admin/heroku/env");
+  assert.deepEqual(c.body, { appName: "my-app", env });
+});

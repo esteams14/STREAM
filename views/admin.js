@@ -1324,6 +1324,21 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
           <button type="submit" class="ad-modal-btn primary" id="botApiKeySaveBtn">Save changes</button>
         </div>
       </form>
+      <form class="bot-api-key-form" id="herokuEnvForm">
+        <div class="mt-field">
+          <label for="herokuEnvApp">Heroku app name</label>
+          <input type="text" id="herokuEnvApp" maxlength="30" placeholder="your-app-name" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="mt-field">
+          <label for="herokuEnvFile">.env file</label>
+          <input type="file" id="herokuEnvFile" accept=".env,text/plain">
+        </div>
+        <div class="bot-api-key-note">Adds or updates variables directly on that Heroku app. Values are not stored by this site. Existing variables not in the file are left alone.</div>
+        <div class="bot-api-key-actions">
+          <button type="submit" class="ad-modal-btn primary" id="herokuEnvBtn">Push env to Heroku</button>
+        </div>
+        <div class="ad-modal-msg" id="herokuEnvMsg" role="status" aria-live="polite"></div>
+      </form>
       <div class="ad-tpl-status" id="srcStatusRow">
         <span id="srcStatusText">Checking bot source…</span>
       </div>
@@ -3710,6 +3725,37 @@ botApiKeyForm.addEventListener('submit', async (event) => {
   }
 });
 loadBotApiKeyStatus();
+
+const herokuEnvForm = document.getElementById('herokuEnvForm');
+if (herokuEnvForm) herokuEnvForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const appName = document.getElementById('herokuEnvApp').value.trim();
+  const fileInput = document.getElementById('herokuEnvFile');
+  const msg = document.getElementById('herokuEnvMsg');
+  const button = document.getElementById('herokuEnvBtn');
+  const file = fileInput.files && fileInput.files[0];
+  msg.className = 'ad-modal-msg';
+  if (!appName) { msg.textContent = 'Enter the Heroku app name first.'; msg.classList.add('err'); return; }
+  if (!file) { msg.textContent = 'Choose a .env file first.'; msg.classList.add('err'); return; }
+  if (file.size > 64 * 1024) { msg.textContent = 'That file is larger than 64 KB.'; msg.classList.add('err'); return; }
+  const text = await file.text();
+  if (!text.trim()) { msg.textContent = 'That env file is empty.'; msg.classList.add('err'); return; }
+  button.disabled = true;
+  const original = button.textContent;
+  button.innerHTML = '<span class="ad-spinner"></span> Pushing…';
+  try {
+    const result = await postJSON('/api/admin/bots/heroku-env', { appName, env: text });
+    msg.className = 'ad-modal-msg ok';
+    msg.textContent = 'Updated ' + result.count + ' variables on ' + result.appName + '.';
+    herokuEnvForm.reset();
+  } catch (err) {
+    msg.className = 'ad-modal-msg err';
+    msg.textContent = err.message || 'Could not update that Heroku app.';
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+});
 
 async function loadBotsUsers(){
   const list = document.getElementById('botsUsersList');

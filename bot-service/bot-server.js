@@ -5,7 +5,7 @@ import "dotenv/config";
 import { createOrchestrator } from "./bots.js";
 
 const app = express();
-app.use(express.json({ limit: "64kb" }));
+app.use(express.json({ limit: "128kb" }));
 
 process.on("uncaughtException", (err) => {
   console.error("Uncaught exception (service kept running):", err);
@@ -150,6 +150,12 @@ app.post("/internal/admin/reconcile-heroku", async (req, res) => {
 app.post("/internal/admin/migrate-hosting", async (req, res) => {
   try { res.json(await bots.migrateHosting({ dryRun: req.body?.dryRun === true, actor: adminOf(req) })); }
   catch (err) { fail(res, err, 500, "Could not prepare the hosting migration."); }
+});
+
+// Applies an uploaded .env file directly to one Heroku app. The values are not stored by this service.
+app.post("/internal/admin/heroku/env", async (req, res) => {
+  try { res.json(await bots.applyEnv(req.body?.appName, req.body?.env, { actor: adminOf(req) })); }
+  catch (err) { fail(res, err, 400, "Could not update that Heroku app."); }
 });
 
 /**

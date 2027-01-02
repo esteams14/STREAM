@@ -8,6 +8,7 @@ import { GitHubSourceStore } from "./github-source-store.js";
 import { BotStore, ACTIVE_STATUSES, publicBot, sessionKeyFor } from "./bot-store.js";
 import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
+import { parseEnv } from "./env-file.js";
 import { normalizePlan, serverLimitFor, planHasExpiry, freeExpiryFrom, expiryFrom, expiryInfo, rolloverDecision, sweepAction, PLAN_LABELS, DAY_MS } from "./plans.js";
 
 const SERVICE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -919,6 +920,32 @@ export class BotOrchestrator {
       } catch (err) { failed++; this.log.warn(`[owner-link] ${id}: ${err.message}`); }
     }
     return { linked, failed };
+  }
+
+  /** Applies a .env file to one Heroku app through the Platform API. Values are used once and never stored or logged. */
+  async applyEnv(appName, envText, { actor = "admin" } = {}) {
+    if (!this.heroku.usable) throw generic503();
+    const name = String(appName || "").trim();
+    if (!/^[a-z][a-z0-9-]{1,29}$/.test(name)) throw userError("Enter a valid Heroku app name.", 400);
+    const text = String(envText == null ? "" : envText);
+    if (!text.trim()) throw userError("The env file is empty.", 400);
+    if (Buffer.byteLength(text) > 64 * 1024) throw userError("The env file is too large. Keep it under 64 KB.", 413);
+    let vars;
+    try { vars = parseEnv(text); }
+    catch (err) { throw userError(err.message, 400); }
+    const keys = Object.keys(vars);
+    if (!keys.length) throw userError("The env file has no variables.", 400);
+    try { await this.heroku.getApp(name); }
+    catch (err) {
+      if (err instanceof HerokuError && err.code === "not_found") throw userError("That Heroku app was not found in this account.", 404);
+      throw err;
+    }
+    await this.heroku.setConfigVars(name, vars);
+    await this.store.audit({
+      actor, actorRole: "admin", action: "hosting.env_import",
+      targetType: "heroku_app", targetId: name, detail: { keys },
+    }).catch(() => {});
+    return { appName: name, count: keys.length, keys };
   }
 
   /**

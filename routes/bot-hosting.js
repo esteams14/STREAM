@@ -248,6 +248,14 @@ export function registerBotHostingRoutes(app, deps) {
       }));
     } catch (err) { res.status(err.status || 500).json({ error: "Could not prepare the hosting migration." }); }
   });
+  app.post("/api/admin/bots/heroku-env", requireAuth, requireSiteOrigin, requireAdmin, L.adminWrite, async (req, res) => {
+    try {
+      res.json(await botServiceFetch("/internal/admin/heroku/env", {
+        method: "POST", headers: adminHdr(req),
+        body: JSON.stringify({ appName: req.body?.appName, env: req.body?.env }),
+      }));
+    } catch (err) { res.status(err.status || 500).json({ error: "Could not update that Heroku app." }); }
+  });
   app.get("/api/admin/bots/backup", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
     try {
       const data = await botServiceFetch("/internal/admin/backup");
