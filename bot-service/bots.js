@@ -922,6 +922,66 @@ export class BotOrchestrator {
   }
 
   /**
+   * After a Heroku account change, app names in PostgreSQL point at apps the new account cannot see. This only
+   * clears those missing app references; apps that still exist under the current token are left alone. Active
+   * servers are queued for a fresh app build, while stopped/expired servers stay stopped. Phone numbers, sessions,
+   * plans, expiry, server numbers and settings are never changed.
+   */
+  async migrateHosting({ dryRun = false, actor = "admin" } = {}) {
+    if (!this.heroku.usable) throw generic503();
+    const bots = await this.store.listAll();
+    const summary = { dryRun: !!dryRun, checked: 0, kept: 0, reset: 0, queued: 0, stopped: 0, empty: 0, errors: 0, details: [] };
+    for (const bot of bots) {
+      summary.checked++;
+      if (!bot.appName) { summary.empty++; continue; }
+      let exists = false;
+      try {
+        await this.heroku.getApp(bot.appName);
+        exists = true;
+      } catch (err) {
+        if (!(err instanceof HerokuError && err.code === "not_found")) {
+          summary.errors++;
+          summary.details.push({ id: bot.id, appName: bot.appName, error: err.message });
+          continue;
+        }
+      }
+      if (exists) { summary.kept++; continue; }
+      if (!bot.phoneNumber || bot.phase === "empty") { summary.empty++; continue; }
+
+      const stopped = bot.status === "stopped" || bot.phase === "stopped" || !!bot.expiredAt;
+      const patch = {
+        appName: null, appId: null, appUrl: null, buildId: null, releaseId: null,
+        pairingCode: null, pairingCodeAt: null, attempts: 0, repairCount: 0,
+        autoRestartDisabled: false, phaseStartedAt: this.now(),
+        nextCheckAt: stopped ? this.now() + 3600 * 1000 : this.now(),
+      };
+      if (stopped) {
+        patch.status = "stopped";
+        patch.phase = "stopped";
+        summary.stopped++;
+      } else {
+        patch.status = "downloading";
+        patch.phase = "prepare";
+        patch.stoppedByUser = false;
+        patch.lastError = null;
+        summary.queued++;
+      }
+      if (!dryRun) {
+        await this.store.update(bot.id, patch);
+        await this.store.audit({
+          actor, actorRole: "admin", action: "server.hosting_migrated",
+          targetType: "server", targetId: bot.id, ownerUid: bot.uid,
+          detail: { oldAppName: bot.appName, queued: !stopped },
+        }).catch(() => {});
+      }
+      summary.reset++;
+      summary.details.push({ id: bot.id, appName: bot.appName, action: stopped ? "cleared" : "queued" });
+    }
+    if (!dryRun && summary.queued) this.kick();
+    return summary;
+  }
+
+  /**
    * The Postgres database is a cache of what is really running on Heroku, not the source of truth -- Heroku is.
    * If the database is ever replaced (a new instance, a migration, recovering from a lost host), every app
    * Heroku still runs for us is reconstructed from its own config vars (OWNER_UID, SESSION_ID -- baked in at
@@ -1067,6 +1127,7 @@ const ACTIVITY_TITLES = {
   "server.reactivate": "Expired server reactivated for 5 days",
   "server.expired": "Free server expired and was stopped",
   "server.failed": "Deployment failed",
+  "server.hosting_migrated": "Server hosting prepared for migration",
   "server.settings": "Settings updated",
   "server.rename": "Server renamed",
   "server.plan_changed": "Your plan changed",

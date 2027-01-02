@@ -218,3 +218,13 @@ test("server names are system-assigned: a label in the settings request is not f
   assert.equal("label" in sent, false);
   assert.deepEqual(sent.config, { PREFIX: "." });
 });
+
+test("hosting migration is admin-only and forwards only the dry-run flag", async () => {
+  const h = harness({ profiles: { boss: { email: ADMIN } }, service: async () => ({ checked: 1, kept: 0, reset: 1, queued: 1 }) });
+  const r = await h.call("POST", "/api/admin/bots/migrate-hosting", { uid: "boss", body: { dryRun: true, uid: "victim" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.reset, 1);
+  const c = h.calls.at(-1);
+  assert.equal(c.url, "/internal/admin/migrate-hosting");
+  assert.deepEqual(c.body, { dryRun: true });
+});

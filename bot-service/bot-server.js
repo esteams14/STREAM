@@ -146,6 +146,12 @@ app.post("/internal/admin/reconcile-heroku", async (req, res) => {
   catch (err) { res.status(500).json({ error: "Could not reconcile from Heroku." }); }
 });
 
+// Clears bot app references that the current Heroku token cannot see, then queues them for a fresh app build.
+app.post("/internal/admin/migrate-hosting", async (req, res) => {
+  try { res.json(await bots.migrateHosting({ dryRun: req.body?.dryRun === true, actor: adminOf(req) })); }
+  catch (err) { fail(res, err, 500, "Could not prepare the hosting migration."); }
+});
+
 /**
  * A full export of everything that cannot be reconstructed from Heroku alone (exact plan/duration, coin cost,
  * claim history, the saved GitHub source) -- the backup half of the safety net the reconciliation pass cannot

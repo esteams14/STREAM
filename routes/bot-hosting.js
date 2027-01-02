@@ -241,6 +241,13 @@ export function registerBotHostingRoutes(app, deps) {
     try { res.json(await botServiceFetch("/internal/admin/reconcile-heroku", { method: "POST" })); }
     catch (err) { res.status(err.status || 500).json({ error: "Could not reconcile from Heroku." }); }
   });
+  app.post("/api/admin/bots/migrate-hosting", requireAuth, requireSiteOrigin, requireAdmin, L.adminWrite, async (req, res) => {
+    try {
+      res.json(await botServiceFetch("/internal/admin/migrate-hosting", {
+        method: "POST", headers: adminHdr(req), body: JSON.stringify({ dryRun: req.body?.dryRun === true }),
+      }));
+    } catch (err) { res.status(err.status || 500).json({ error: "Could not prepare the hosting migration." }); }
+  });
   app.get("/api/admin/bots/backup", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
     try {
       const data = await botServiceFetch("/internal/admin/backup");

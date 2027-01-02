@@ -1306,7 +1306,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
       <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
     </div>
     <div class="ad-card-body"><div class="ad-card-body-inner">
-      <div style="margin-bottom:14px"><div class="ad-row-actions" style="gap:10px"><button type="button" class="ad-act-btn reset" data-mass="start" title="Redeploy all servers" aria-label="Redeploy all servers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button><button type="button" class="ad-act-btn ban" data-mass="pause" title="Pause queue" aria-label="Pause queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ad-act-btn unban" data-mass="resume" title="Resume queue" aria-label="Resume queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg></button><button type="button" class="ad-act-btn delete" data-mass="cancel" title="Cancel pending servers" aria-label="Cancel pending servers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="massStatus" style="margin-top:12px;line-height:1.7;font-size:.85rem"></div></div>
+      <div style="margin-bottom:14px"><div class="ad-row-actions" style="gap:10px"><button type="button" class="ad-act-btn reset" data-mass="start" title="Redeploy all servers" aria-label="Redeploy all servers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button><button type="button" class="ad-act-btn ban" data-mass="pause" title="Pause queue" aria-label="Pause queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ad-act-btn unban" data-mass="resume" title="Resume queue" aria-label="Resume queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg></button><button type="button" class="ad-act-btn delete" data-mass="cancel" title="Cancel pending servers" aria-label="Cancel pending servers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button type="button" class="ad-act-btn unban" data-migrate title="Rebuild bot apps after a Heroku account change" aria-label="Migrate Heroku hosting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11a4 4 0 0 1 0 8H9"/><path d="M8 3 4 7l4 4"/><path d="M16 21l4-4-4-4"/></svg></button></div><div id="massStatus" style="margin-top:12px;line-height:1.7;font-size:.85rem"></div></div>
       <div class="ad-tpl-status" id="botApiKeyStatusRow">
         <span id="botApiKeyStatusText">Checking developer API key…</span>
         <button type="button" class="ad-tpl-check-btn" id="botApiKeyEditBtn" aria-label="Edit developer API key" title="Edit developer API key">
@@ -3650,6 +3650,16 @@ function showMass(job) {
     try { showMass((await postJSON('/api/admin/bots/mass/' + act)).job); }
     catch (e) { document.getElementById('massStatus').textContent = e.message; }
   }));
+  const migrateBtn = document.querySelector('[data-migrate]');
+  if (migrateBtn) migrateBtn.addEventListener('click', async () => {
+    const box = document.getElementById('massStatus');
+    if (!(await askConfirm('Rebuild bot apps for the new Heroku account?', 'Only app references the current Heroku token cannot see are cleared. Download a backup first. Phone numbers, sessions, plans and expiry are kept.'))) return;
+    box.textContent = 'Checking Heroku apps and preparing servers...';
+    try {
+      const result = await postJSON('/api/admin/bots/migrate-hosting', {});
+      box.textContent = 'Migration check: ' + result.checked + ' checked, ' + result.kept + ' kept, ' + result.reset + ' reset, ' + result.queued + ' queued, ' + result.stopped + ' left stopped, ' + result.errors + ' errors.';
+    } catch (e) { box.textContent = e.message; }
+  });
   loadMass();
   setInterval(loadMass, 8000);
 
